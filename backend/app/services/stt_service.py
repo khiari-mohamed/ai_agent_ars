@@ -117,10 +117,22 @@ class STTService:
             )
         return chosen
 
+    def _build_model(self, path: Path, device: str) -> tuple[WhisperModel, str]:
+        import ctranslate2
+        from faster_whisper import WhisperModel
+
+        compute_type = self._resolve_compute_type(
+            device, self._compute_type, ctranslate2.get_supported_compute_types(device)
+        )
+        model = WhisperModel(str(path), device=device, compute_type=compute_type)
+        # Warm-up forces lazy CUDA libraries to load before serving requests.
+        model.detect_language(np.zeros(SAMPLE_RATE, dtype=np.float32))
+        return model, compute_type
+
     def _load_sync(self) -> WhisperModel:
         try:
             import ctranslate2
-            from faster_whisper import WhisperModel
+            import faster_whisper  # noqa: F401
         except ImportError as exc:
             raise STTError("faster-whisper n'est pas installé") from exc
 
@@ -131,25 +143,33 @@ class STTService:
                 "(convertir avec ct2-transformers-converter, voir README)"
             )
 
-        device = self._device
-        if device == "auto":
-            device = "cuda" if ctranslate2.get_cuda_device_count() > 0 else "cpu"
-        compute_type = self._resolve_compute_type(
-            device, self._compute_type, ctranslate2.get_supported_compute_types(device)
-        )
-
+        if self._device == "auto":
+            devices = ["cuda", "cpu"] if ctranslate2.get_cuda_device_count() > 0 else ["cpu"]
+        else:
+            devices = [self._device]
         started = time.perf_counter()
-        model = WhisperModel(str(path), device=device, compute_type=compute_type)
-        # Warm-up: initialise kernels so the first real request is not slow.
-        model.detect_language(np.zeros(SAMPLE_RATE, dtype=np.float32))
-        logger.info(
-            "stt_model_loaded",
-            path=str(path),
-            device=device,
-            compute_type=compute_type,
-            seconds=round(time.perf_counter() - started, 1),
-        )
-        return model
+        for position, device in enumerate(devices):
+            try:
+                model, compute_type = self._build_model(path, device)
+            except Exception as exc:
+                if position == len(devices) - 1:
+                    raise
+                logger.warning(
+                    "stt_device_unusable",
+                    device=device,
+                    fallback=devices[position + 1],
+                    error=str(exc),
+                )
+                continue
+            logger.info(
+                "stt_model_loaded",
+                path=str(path),
+                device=device,
+                compute_type=compute_type,
+                seconds=round(time.perf_counter() - started, 1),
+            )
+            return model
+        raise STTError("Aucun périphérique de transcription utilisable")
 
     async def load(self) -> None:
         if self._model is not None:
