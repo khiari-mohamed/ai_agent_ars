@@ -222,6 +222,18 @@ class VoiceSession:
             await self._send({"type": "no_speech"})
             return None
 
+        logger.info(
+            "voice_asr",
+            language=transcription.language,
+            language_confidence=transcription.language_confidence,
+            avg_logprob=transcription.avg_logprob,
+            duration_s=transcription.duration_s,
+            processing_ms=transcription.processing_ms,
+            chars=len(transcription.text),
+            # Transcripts are personal data: only logged in development, for calibration.
+            text=transcription.text if settings.is_development else None,
+        )
+
         await self._send(
             {
                 "type": "transcript",
