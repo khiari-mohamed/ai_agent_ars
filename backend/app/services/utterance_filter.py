@@ -34,7 +34,7 @@ _HUMAN_REQUEST = re.compile(
     r"\b(conseiller|conseillere|humain|superviseur|responsable|operateur|operatrice|standardiste)\b"
     r"|\b(parler|passer|passez|mettez|transferer|transferez)\b.{0,20}\b(agent|personne|quelqu un|reel|vrai)\b"
     r"|\b(nheb|n7eb|nhebb)\b.{0,25}\b(nahki|nehki|nkalem|nkallem|n7ki|nekalem)\b.{0,25}\b(m3a|ma3a)\b"
-    r"|مسول|موظف|مستشار|مدير|بشري"
+    r"|مسوول|مسول|موظف|مستشار|مدير|بشري"
 )
 
 

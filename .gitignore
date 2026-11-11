@@ -75,7 +75,7 @@ uploads/
 **/uploads/
 media/
 **/media/
-models/
+/backend/models/
 backend/cloning_set/
 backend/tts_out/
 backend/tts_test.mp3

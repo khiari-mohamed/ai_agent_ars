@@ -38,6 +38,10 @@ SAMPLE_RATE = 16_000
 _MIN_SAMPLES = int(0.3 * SAMPLE_RATE)
 _NO_SPEECH_PROB = 0.8
 _WHISPER_LANGUAGE = {"fr": "fr", "tn": "ar"}
+_COMPUTE_PREFERENCE = {
+    "cuda": ("float16", "int8_float16", "int8", "float32"),
+    "cpu": ("int8", "float32"),
+}
 
 Language = Literal["fr", "tn"]
 
@@ -93,6 +97,26 @@ class STTService:
         return self._model is not None
 
     # ── Loading ──────────────────────────────────────────────────────────────
+    @staticmethod
+    def _resolve_compute_type(device: str, requested: str, supported: set[str]) -> str:
+        """Resolve a supported compute type, degrading unsupported explicit requests."""
+        if requested != "auto" and requested in supported:
+            return requested
+        preference = _COMPUTE_PREFERENCE.get(device, ("float32",))
+        chosen = next((compute_type for compute_type in preference if compute_type in supported), None)
+        if chosen is None:
+            raise STTError(
+                f"Aucun type de calcul supporté sur {device} (disponibles: {sorted(supported)})"
+            )
+        if requested != "auto":
+            logger.warning(
+                "stt_compute_type_fallback",
+                requested=requested,
+                used=chosen,
+                device=device,
+            )
+        return chosen
+
     def _load_sync(self) -> WhisperModel:
         try:
             import ctranslate2
@@ -110,9 +134,9 @@ class STTService:
         device = self._device
         if device == "auto":
             device = "cuda" if ctranslate2.get_cuda_device_count() > 0 else "cpu"
-        compute_type = self._compute_type
-        if compute_type == "auto":
-            compute_type = "float16" if device == "cuda" else "int8"
+        compute_type = self._resolve_compute_type(
+            device, self._compute_type, ctranslate2.get_supported_compute_types(device)
+        )
 
         started = time.perf_counter()
         model = WhisperModel(str(path), device=device, compute_type=compute_type)

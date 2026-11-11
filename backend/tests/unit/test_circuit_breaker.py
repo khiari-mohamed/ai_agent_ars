@@ -4,7 +4,7 @@ import pytest
 from unittest.mock import AsyncMock
 
 from app.core.circuit_breaker import CircuitBreaker, CircuitState
-from app.core.exceptions import DigiHealthCircuitOpenError
+from app.core.exceptions import CircuitOpenError
 
 
 @pytest.mark.asyncio
@@ -37,7 +37,7 @@ async def test_open_circuit_rejects_immediately() -> None:
     with pytest.raises(ValueError):
         await cb.call(failing)
 
-    with pytest.raises(DigiHealthCircuitOpenError):
+    with pytest.raises(CircuitOpenError):
         await cb.call(AsyncMock())
 
 
