@@ -16,7 +16,7 @@ import time
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Any
+from typing import Any, Literal
 
 import anthropic
 import openai
@@ -139,9 +139,10 @@ class _ClaudeProvider:
             "model": model,
             "system": system,
             "messages": messages,
-            "temperature": temperature,
             "max_tokens": max_tokens,
         }
+        if not model.startswith(("claude-sonnet-5-5", "claude-haiku-5-5")):
+            kwargs["temperature"] = temperature
         if tools:
             kwargs["tools"] = tools
         return kwargs
@@ -431,7 +432,14 @@ class LLMService:
         )
         return provider
 
-    def _providers(self) -> list[_ClaudeProvider | _OpenAIProvider]:
+    def _providers(
+        self, provider_name: Literal["claude", "openai"] | None = None
+    ) -> list[_ClaudeProvider | _OpenAIProvider]:
+        if provider_name is not None:
+            provider = self._build(provider_name)
+            if provider is None:
+                raise LLMError(f"Fournisseur {provider_name} non configuré")
+            return [provider]
         names = [settings.LLM_PRIMARY]
         if settings.LLM_FALLBACK not in ("none", settings.LLM_PRIMARY):
             names.append(settings.LLM_FALLBACK)
@@ -454,12 +462,13 @@ class LLMService:
         temperature: float | None = None,
         max_tokens: int | None = None,
         fast: bool = False,
+        provider_name: Literal["claude", "openai"] | None = None,
     ) -> LLMResponse:
         temp = settings.LLM_TEMPERATURE_RESPONSE if temperature is None else temperature
         limit = max_tokens or settings.LLM_MAX_TOKENS
         last_error: Exception | None = None
 
-        for provider in self._providers():
+        for provider in self._providers(provider_name):
             try:
                 return await self._breakers[provider.name].call(
                     provider.complete,

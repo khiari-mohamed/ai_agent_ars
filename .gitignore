@@ -78,6 +78,12 @@ media/
 /backend/models/
 backend/cloning_set/
 backend/tts_out/
+backend/tts_audition_out/
+backend/tts_acronyms_out/
+backend/tts_accent_out/
+backend/tts_accent_v2_out/
+backend/tts_pls_out/
+backend/pronunciation_out/
 backend/tts_test.mp3
 backend/sentences.txt
 backend/stt_dump.jsonl

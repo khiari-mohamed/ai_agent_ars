@@ -1,0 +1,88 @@
+ARS Agent IA — STT Device Fallback Results
+Generated: 2026-11-11
+
+Code changes
+------------
+- backend/app/services/stt_service.py now constructs and warms the model through
+  _build_model(). For device=auto it tries CUDA, catches construction/warm-up
+  failures, logs stt_device_unusable, then tries CPU. Explicit device selections
+  do not silently fall back.
+- backend/tests/unit/test_stt_compute_type.py covers CUDA failure fallback,
+  working CUDA retention, and explicit CUDA failure.
+
+Focused test
+------------
+Command:
+  cd backend
+  $env:PYTHONPATH = "."
+  .\.venv\Scripts\python.exe -m pytest tests\unit\test_stt_compute_type.py -q --no-cov
+
+Observed result:
+  10 passed in 0.07s
+  exit code 0
+
+The request expected 8 passed. The file has five parameterized compute-type
+cases plus five standalone cases after adding the three requested fallback
+cases, so pytest correctly reports 10 collected test cases.
+
+No-override backend restart log pair
+------------------------------------
+The backend was restarted without a WHISPER_DEVICE process override; it read
+WHISPER_DEVICE=auto from the local .env. CUDA initialization failed due to the
+missing cuBLAS DLL, and automatic fallback loaded the model on CPU:
+
+2026-11-11T11:15:39.848891Z [warning  ] stt_device_unusable [app.services.stt_service] app=ars-agent-ia device=cuda env=development error=Library cublas64_12.dll is not found or cannot be loaded fallback=cpu
+2026-11-11T11:15:45.908843Z [info     ] stt_model_loaded [app.services.stt_service] app=ars-agent-ia compute_type=int8 device=cpu env=development path=D:\house_md\agent-ai-ars\backend\models\whisper-ars-ct2 seconds=8.6
+INFO:     Application startup complete.
+
+Runtime confirmation
+--------------------
+GET /health returned HTTP 200:
+{"status":"ok","database":"ok","redis":"ok","version":"1.0.0"}
+
+GET /ready returned HTTP 200:
+{"ready":true,"checks":{"database":"ok","extensions":"ok","knowledge_base":"ok","redis":"ok","embedding_model":"ok","stt_model":"ok"},"knowledge_docs":4114}
+
+The backend remains running at http://127.0.0.1:8000. No .env file or secret
+was included in this results file.
+
+ASR quality logging and requested commit
+----------------------------------------
+Commit created:
+  77eaf8f fix: fall back from CUDA to CPU when GPU libraries are unusable
+
+Added a voice_asr structured log in backend/app/services/voice_session.py after
+the no-speech guard and before the transcript event. It records language,
+language_confidence, avg_logprob, duration_s, processing_ms, and transcript
+character count. Transcript text is logged only when settings.is_development.
+No WebSocket event or protocol shape changed.
+
+Focused voice-session test:
+  python -m pytest tests/unit/test_voice_session.py -q --no-cov
+  15 passed in 0.16s; exit code 0.
+The test was rerun after final edits: 15 passed in 0.17s; exit code 0.
+
+Backend restart after the ASR logging edit used the .env value
+WHISPER_DEVICE=auto with no process override. The log pair was:
+
+2026-11-11T11:20:25.408957Z [warning  ] stt_device_unusable [app.services.stt_service] app=ars-agent-ia device=cuda env=development error=Library cublas64_12.dll is not found or cannot be loaded fallback=cpu
+2026-11-11T11:20:29.673528Z [info     ] stt_model_loaded [app.services.stt_service] app=ars-agent-ia compute_type=int8 device=cpu env=development path=D:\house_md\agent-ai-ars\backend\models\whisper-ars-ct2 seconds=6.3
+INFO:     Application startup complete.
+
+Post-restart checks:
+  GET /health: HTTP 200, status=ok, database=ok, redis=ok.
+  GET /ready: HTTP 200, ready=true, all checks ok, knowledge_docs=4114.
+
+GPU and package facts:
+  NVIDIA GeForce MX350, 2 GiB reported memory; NVIDIA driver 556.12, CUDA
+  version 12.5. This host's CUDA runtime still lacks cublas64_12.dll, so STT
+  correctly falls back to CPU.
+  ctranslate2 4.8.5; faster-whisper 1.2.1.
+
+Git status at this point:
+  demo/friday-voice is 3 commits ahead of origin/demo/friday-voice. Commit
+  77eaf8f is included in that count, alongside the earlier schema and bcrypt
+  commits. No push was performed.
+  No key-like sk_[A-Za-z0-9]{20,} matches were found by the history scan.
+  backend/app/services/voice_session.py contains the new telemetry and remains
+  uncommitted. Snapshot/result text files remain untracked.

@@ -50,7 +50,14 @@ class STTLike(Protocol):
 
 
 class TTSLike(Protocol):
-    async def synthesize(self, text: str, *, cache: bool = False) -> bytes: ...
+    async def synthesize(
+        self,
+        text: str,
+        *,
+        cache: bool = False,
+        previous_text: str | None = None,
+        next_text: str | None = None,
+    ) -> bytes: ...
 
 
 class OrchestratorLike(Protocol):
@@ -302,16 +309,28 @@ class VoiceSession:
         return None
 
     async def _speak(self, text: str, started: float, *, cache: bool) -> None:
-        chunks = split_for_tts(text)
+        chunks = split_for_tts(
+            text, pack_chars=settings.TTS_CHUNK_PACK_CHARS
+        )
         if not chunks:
             return
         semaphore = asyncio.Semaphore(self._tts_concurrency)
 
-        async def synthesize(chunk: str) -> bytes:
+        async def synthesize(index: int, chunk: str) -> bytes:
             async with semaphore:
-                return await self._tts.synthesize(chunk, cache=cache)
+                previous_text = chunks[index - 1][-200:] if index > 0 else None
+                next_text = chunks[index + 1][:200] if index + 1 < len(chunks) else None
+                return await self._tts.synthesize(
+                    chunk,
+                    cache=cache,
+                    previous_text=previous_text,
+                    next_text=next_text,
+                )
 
-        tasks = [asyncio.create_task(synthesize(chunk)) for chunk in chunks]
+        tasks = [
+            asyncio.create_task(synthesize(index, chunk))
+            for index, chunk in enumerate(chunks)
+        ]
         first_ms: int | None = None
         try:
             for index, task in enumerate(tasks):

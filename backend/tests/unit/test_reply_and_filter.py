@@ -27,6 +27,28 @@ def test_plain_text_falls_back_degraded() -> None:
     assert reply.degraded and reply.display_text == "Bonjour"
 
 
+def test_truncated_json_keeps_display_text_without_exposing_raw_payload() -> None:
+    raw = (
+        '{"language":"tn","display_text":"Behi, chnowa el mochkla?",'
+        '"tts_text":"باهي، شنوّة المشكل'
+    )
+
+    reply = parse_reply(raw, "tn")
+
+    assert reply.display_text == "Behi, chnowa el mochkla?"
+    assert reply.tts_text == ""
+    assert reply.degraded
+    assert raw not in reply.display_text
+
+
+def test_unrecoverable_json_uses_safe_fallback() -> None:
+    reply = parse_reply('{"language":"fr","display_text":', "fr")
+
+    assert reply.malformed
+    assert reply.display_text.startswith("Je rencontre")
+    assert "display_text" not in reply.display_text
+
+
 @pytest.mark.parametrize("text", ["Bonjour", "3aslema", "merci beaucoup", "oui", "عسلامة", "yaatik essa7a"])
 def test_social(text: str) -> None:
     assert classify_utterance(text) is UtteranceKind.SOCIAL

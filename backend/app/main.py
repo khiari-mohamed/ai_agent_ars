@@ -170,6 +170,7 @@ from app.routers.admin_stats import router as admin_stats_router
 from app.routers.admin_users import router as admin_users_router
 from app.routers.admin_knowledge import router as admin_knowledge_router
 from app.routers.admin_audit import router as admin_audit_router
+from app.routers.admin_settings import router as admin_settings_router
 from app.routers.metrics_endpoint import router as metrics_router
 from app.routers.stt import router as stt_router
 from app.routers.tts import router as tts_router
@@ -188,5 +189,6 @@ app.include_router(admin_stats_router, prefix="/api")
 app.include_router(admin_users_router, prefix="/api")
 app.include_router(admin_knowledge_router, prefix="/api")
 app.include_router(admin_audit_router, prefix="/api")
+app.include_router(admin_settings_router, prefix="/api")
 
 logger.info("app_ready", routes=len(app.routes))

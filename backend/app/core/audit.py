@@ -34,10 +34,10 @@ class AuditLogger:
         import uuid as _uuid
 
         event_id = str(_uuid.uuid4())
-        timestamp = datetime.now(timezone.utc).isoformat()
+        timestamp = datetime.now(timezone.utc)
         details_str = json.dumps(details or {}, default=str)
 
-        signature = sign_audit_event(event_id, timestamp, event_type, details_str)
+        signature = sign_audit_event(event_id, timestamp.isoformat(), event_type, details_str)
 
         return {
             "id": event_id,

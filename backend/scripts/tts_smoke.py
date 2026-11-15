@@ -1,66 +1,59 @@
-"""
-Synthesize sentences with the configured ElevenLabs voice and save the audio.
-
-    python -m scripts.tts_smoke --text "..." --out test.mp3
-    python -m scripts.tts_smoke --file sentences.txt --out-dir tts_out     # one sentence per line
-Use Arabic-script sentences for Darija (this is what the LLM's tts_text will contain).
-"""
 from __future__ import annotations
 
-import argparse
 import asyncio
 import sys
-import time
 from pathlib import Path
 
+import httpx
+
 from app.core.config import settings
-from app.core.exceptions import AppError
-from app.core.logging import configure_logging, get_logger
-from app.services.tts_service import get_tts_service
 
-configure_logging()
-logger = get_logger("tts_smoke")
-_EXTENSION = {"mp3_44100_128": "mp3", "ulaw_8000": "ulaw"}
+SAMPLES = {
+    "fr": "Bonjour, je suis l'assistante virtuelle d'ARS Tunisie. Comment puis-je vous aider ?",
+    "tn": "Aaslema, ena el mosa3da el virtuelle mta3 ARS Tunisie. Kifech nنجم نعاونك ؟",
+}
 
 
-async def run(lines: list[str], targets: list[Path]) -> int:
-    service = get_tts_service()
-    failures = 0
-    for line, target in zip(lines, targets, strict=True):
-        started = time.perf_counter()
-        try:
-            audio = await service.synthesize(line)
-        except AppError as exc:
-            failures += 1
-            print(f"FAIL  {target.name}: {exc.message if hasattr(exc, 'message') else exc}")
-            continue
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(audio)
-        print(f"ok    {target.name}  {len(audio) / 1024:.0f} KB  {time.perf_counter() - started:.2f}s  {line[:60]}")
-    await service.close()
-    return 1 if failures else 0
+async def main() -> int:
+    key = settings.ELEVENLABS_API_KEY
+    voice = settings.ELEVENLABS_VOICE_ID
+    if not key or not voice:
+        print("FAIL: ELEVENLABS_API_KEY or ELEVENLABS_VOICE_ID is empty in .env")
+        return 1
 
+    base = settings.ELEVENLABS_BASE_URL.rstrip("/")
+    headers = {"xi-api-key": key}
+    out_dir = Path("tts_smoke_out")
+    out_dir.mkdir(exist_ok=True)
+    fmt = settings.ELEVENLABS_OUTPUT_FORMAT
+    ext = "mp3" if fmt.startswith("mp3") else "pcm" if fmt.startswith("pcm") else "bin"
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("--text")
-    group.add_argument("--file", type=Path)
-    parser.add_argument("--out", type=Path, default=Path("tts_test.mp3"))
-    parser.add_argument("--out-dir", type=Path, default=Path("tts_out"))
-    args = parser.parse_args()
+    async with httpx.AsyncClient(timeout=60) as client:
+        response = await client.get(f"{base}/v1/voices/{voice}", headers=headers)
+        print("voice lookup:", response.status_code)
+        if response.status_code != 200:
+            print("FAIL:", response.text[:300])
+            return 1
+        info = response.json()
+        print("name:", info.get("name"), "| category:", info.get("category"))
+        print("fine_tuning:", (info.get("fine_tuning") or {}).get("state"))
 
-    ext = _EXTENSION.get(settings.ELEVENLABS_OUTPUT_FORMAT, "pcm")
-    if args.text:
-        lines, targets = [args.text], [args.out]
-    else:
-        lines = [x.strip() for x in args.file.read_text(encoding="utf-8").splitlines() if x.strip()]
-        targets = [args.out_dir / f"{i:02d}.{ext}" for i in range(1, len(lines) + 1)]
-    if not lines:
-        logger.error("no_text")
-        sys.exit(1)
-    sys.exit(asyncio.run(run(lines, targets)))
+        for language, text in SAMPLES.items():
+            response = await client.post(
+                f"{base}/v1/text-to-speech/{voice}",
+                params={"output_format": fmt},
+                headers=headers,
+                json={"text": text, "model_id": settings.ELEVENLABS_MODEL_ID},
+            )
+            print(f"tts {language}:", response.status_code, f"{len(response.content)} bytes")
+            if response.status_code != 200:
+                print("FAIL:", response.text[:300])
+                return 1
+            (out_dir / f"{language}.{ext}").write_bytes(response.content)
+
+    print("OK ->", out_dir.resolve())
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(asyncio.run(main()))

@@ -1,0 +1,33 @@
+ElevenLabs TTS Smoke Test Results
+Generated: 2026-11-13
+
+Configuration
+-------------
+- backend/.env remains ignored by Git (`git check-ignore backend/.env`, exit 0).
+- API key configured: yes. Secret value omitted.
+- Voice ID configured: yes. Identifier omitted.
+- Model: eleven_v4_turbo.
+- Output format: mp3_44100_128.
+
+Voice lookup
+------------
+- HTTP 200.
+- Voice name: oumaima_tn.
+- Category: professional.
+- The voice metadata now reports eleven_v4_turbo as fine_tuned (and lists
+  multiple other models as fine_tuned).
+
+Synthesis
+---------
+- French sample: HTTP 200, 77,783 bytes, saved to tts_smoke_out/fr.mp3.
+- Tunisian Darija sample: HTTP 200, 100,771 bytes, saved to tts_smoke_out/tn.mp3.
+- Script exited 0.
+
+Audio judgment
+--------------
+The generated files are ready to listen to. Their naturalness and resemblance
+to Oumaima have not been independently evaluated here.
+
+An earlier run on 2026-11-12 was rejected as voice_not_fine_tuned. The
+2026-11-13 retry succeeded after the voice became available for eleven_v4_turbo.
+No API key or voice ID is recorded in this file.

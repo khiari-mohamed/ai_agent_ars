@@ -12,6 +12,7 @@ from alembic import context
 # Import all models so Alembic can detect them
 from app.core.config import settings
 from app.models.db.audit_event import AuditEvent  # noqa: F401
+from app.models.db.app_setting import AppSetting  # noqa: F401
 from app.models.db.base import Base
 from app.models.db.conversation import Conversation, Message  # noqa: F401
 from app.models.db.knowledge_doc import KnowledgeChunk, KnowledgeDoc  # noqa: F401

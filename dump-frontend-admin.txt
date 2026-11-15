@@ -1,0 +1,2639 @@
+﻿### src\admin\AdminLayout.tsx
+import { useEffect, useState } from 'react';
+import { Outlet, NavLink, useNavigate } from 'react-router-dom';
+import {
+  LayoutDashboard, MessageSquare, Ticket, BookOpen,
+  Shield, Users, Settings, LogOut, ChevronRight, ChevronLeft,
+  Menu, X,
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { useAuthStore } from '@/store/authStore';
+import toast from 'react-hot-toast';
+
+interface NavItem {
+  to: string;
+  label: string;
+  icon: React.ElementType;
+}
+
+const navItems: NavItem[] = [
+  { to: '/admin/dashboard',    label: 'Tableau de bord', icon: LayoutDashboard },
+  { to: '/admin/conversations',label: 'Conversations',   icon: MessageSquare   },
+  { to: '/admin/tickets',      label: 'Tickets',         icon: Ticket          },
+  { to: '/admin/knowledge',    label: 'Base de savoirs', icon: BookOpen        },
+  { to: '/admin/audit',        label: 'Journaux',        icon: Shield          },
+  { to: '/admin/users',        label: 'Utilisateurs',    icon: Users           },
+  { to: '/admin/settings',     label: 'Paramètres',      icon: Settings        },
+];
+
+const SIDEBAR_COLLAPSE_KEY = 'ars-admin-sidebar-collapsed';
+
+const FOCUS_RING =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 focus-visible:ring-offset-2 focus-visible:ring-offset-ink-950';
+
+export default function AdminLayout() {
+  const { user, logout } = useAuthStore();
+  const navigate = useNavigate();
+
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return window.localStorage.getItem(SIDEBAR_COLLAPSE_KEY) === '1';
+  });
+
+  useEffect(() => {
+    window.localStorage.setItem(SIDEBAR_COLLAPSE_KEY, collapsed ? '1' : '0');
+  }, [collapsed]);
+
+  // Close the mobile drawer on Escape
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileOpen(false);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [mobileOpen]);
+
+  // Lock background scroll while the mobile drawer is open
+  useEffect(() => {
+    document.body.style.overflow = mobileOpen ? 'hidden' : '';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [mobileOpen]);
+
+  const handleLogout = () => {
+    logout();
+    toast.success('Déconnexion réussie');
+    navigate('/admin/login');
+  };
+
+  return (
+    <div className="flex h-screen overflow-hidden bg-[#f7f4f2] bg-mesh-light">
+      {/* Mobile backdrop */}
+      <div
+        onClick={() => setMobileOpen(false)}
+        aria-hidden="true"
+        className={cn(
+          'fixed inset-0 z-40 bg-ink-950/60 backdrop-blur-sm transition-opacity duration-300 lg:hidden',
+          mobileOpen ? 'opacity-100' : 'pointer-events-none opacity-0',
+        )}
+      />
+
+      {/* Sidebar */}
+      <aside
+        id="admin-sidebar"
+        aria-label="Barre latérale"
+        className={cn(
+          'fixed inset-y-0 left-0 z-50 flex w-60 flex-shrink-0 flex-col overflow-hidden',
+          'bg-ink-950/85 backdrop-blur-2xl shadow-glass-dark transition-all duration-300 ease-spring',
+          'lg:border-r lg:border-white/[0.06] lg:shadow-none',
+          mobileOpen ? 'translate-x-0' : '-translate-x-full',
+          'lg:translate-x-0',
+          collapsed && 'lg:w-20',
+        )}
+      >
+        {/* Ambient glow */}
+        <div className="pointer-events-none absolute -top-24 -left-16 h-56 w-56 rounded-full bg-red-500/10 blur-3xl" aria-hidden />
+
+        {/* Logo / header */}
+        <div className="relative flex items-center justify-between gap-2 border-b border-white/[0.06] px-5 py-5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <img src="/Image1.png" alt="ARS Tunisie" className="h-8 w-8 flex-shrink-0 object-contain rounded-md bg-white/90 p-1" />
+            <div className={cn('min-w-0', collapsed && 'lg:hidden')}>
+              <p className="truncate text-sm font-semibold leading-tight text-white">ARS Tunisie</p>
+              <p className="truncate text-xs text-ink-400">Agent IA — Admin</p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Fermer le menu"
+            className={cn(
+              'flex-shrink-0 rounded-lg p-1.5 text-ink-400 transition-colors hover:bg-white/10 hover:text-white lg:hidden',
+              FOCUS_RING,
+            )}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Nav */}
+        <nav
+          aria-label="Navigation principale"
+          className="relative flex-1 space-y-1 overflow-y-auto px-3 py-4 scrollbar-hidden"
+        >
+          {navItems.map(({ to, label, icon: Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              onClick={() => setMobileOpen(false)}
+              title={collapsed ? label : undefined}
+              aria-label={label}
+              className={({ isActive }) =>
+                cn(
+                  'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200',
+                  collapsed && 'lg:justify-center',
+                  isActive
+                    ? 'bg-gradient-to-br from-[#e5504f] via-[#d62121] to-[#a91717] text-white shadow-glow-red'
+                    : 'text-ink-300 hover:bg-white/[0.06] hover:text-white',
+                  FOCUS_RING,
+                )
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  <Icon className="h-4 w-4 flex-shrink-0" />
+                  <span className={cn('flex-1 truncate', collapsed && 'lg:hidden')}>{label}</span>
+                  {isActive && (
+                    <ChevronRight className={cn('h-3 w-3 opacity-70', collapsed && 'lg:hidden')} />
+                  )}
+                </>
+              )}
+            </NavLink>
+          ))}
+        </nav>
+
+        {/* User + controls */}
+        <div className="relative border-t border-white/[0.06] px-3 py-4">
+          <div className={cn('mb-2 flex items-center gap-2.5 px-2', collapsed && 'lg:justify-center lg:px-0')}>
+            <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#e5504f] to-[#a91717] shadow-glow-red">
+              <span className="text-sm font-semibold text-white">
+                {user?.prenom?.[0]}{user?.nom?.[0]}
+              </span>
+            </div>
+            <div className={cn('min-w-0 flex-1', collapsed && 'lg:hidden')}>
+              <p className="truncate text-xs font-medium text-white">{user?.prenom} {user?.nom}</p>
+              <p className="truncate text-2xs capitalize text-ink-400">{user?.role?.toLowerCase()}</p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setCollapsed((c) => !c)}
+            aria-expanded={!collapsed}
+            aria-controls="admin-sidebar"
+            aria-label={collapsed ? 'Développer le menu' : 'Réduire le menu'}
+            title={collapsed ? 'Développer le menu' : 'Réduire le menu'}
+            className={cn(
+              'mb-1 hidden w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink-400 transition-colors hover:bg-white/[0.06] hover:text-white lg:flex',
+              collapsed && 'lg:justify-center',
+              FOCUS_RING,
+            )}
+          >
+            <ChevronLeft
+              className={cn(
+                'h-4 w-4 flex-shrink-0 transition-transform duration-300 ease-spring',
+                collapsed && 'rotate-180',
+              )}
+            />
+            <span className={cn(collapsed && 'lg:hidden')}>Réduire</span>
+          </button>
+
+          <button
+            onClick={handleLogout}
+            title={collapsed ? 'Déconnexion' : undefined}
+            aria-label="Déconnexion"
+            className={cn(
+              'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink-400 transition-colors hover:bg-red-500/10 hover:text-red-300',
+              collapsed && 'lg:justify-center',
+              FOCUS_RING,
+            )}
+          >
+            <LogOut className="h-4 w-4 flex-shrink-0" />
+            <span className={cn(collapsed && 'lg:hidden')}>Déconnexion</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Content column */}
+      <div
+        className={cn(
+          'flex min-w-0 flex-1 flex-col overflow-hidden',
+          collapsed ? 'lg:pl-20' : 'lg:pl-60',
+        )}
+      >
+        {/* Mobile topbar */}
+        <div className="flex h-14 flex-shrink-0 items-center gap-3 border-b border-white/[0.06] bg-ink-950/90 backdrop-blur-xl px-4 lg:hidden">
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            aria-label="Ouvrir le menu"
+            aria-expanded={mobileOpen}
+            aria-controls="admin-sidebar"
+            className={cn(
+              'rounded-lg p-1.5 text-ink-300 transition-colors hover:bg-white/10 hover:text-white',
+              FOCUS_RING,
+            )}
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+          <img src="/Image1.png" alt="ARS Tunisie" className="h-6 w-auto object-contain" />
+          <p className="text-sm font-semibold text-white">ARS Tunisie</p>
+        </div>
+
+        <main className="flex-1 overflow-y-auto">
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  );
+}
+
+### src\lib\hooks\useAsync.ts
+import { useState, useCallback } from 'react';
+
+export interface AsyncState<T> {
+  data: T | null;
+  loading: boolean;
+  error: string | null;
+}
+
+export function useAsync<T>() {
+  const [state, setState] = useState<AsyncState<T>>({
+    data: null,
+    loading: false,
+    error: null,
+  });
+
+  const run = useCallback(async (promise: Promise<T>): Promise<T | null> => {
+    setState({ data: null, loading: true, error: null });
+    try {
+      const data = await promise;
+      setState({ data, loading: false, error: null });
+      return data;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Une erreur est survenue';
+      setState({ data: null, loading: false, error: message });
+      return null;
+    }
+  }, []);
+
+  const reset = useCallback(() => {
+    setState({ data: null, loading: false, error: null });
+  }, []);
+
+  return { ...state, run, reset };
+}
+
+### src\lib\hooks\usePagination.ts
+import { useState, useCallback } from 'react';
+
+export function usePagination(initialLimit = 20) {
+  const [page, setPage]   = useState(1);
+  const [limit]           = useState(initialLimit);
+  const [total, setTotal] = useState(0);
+
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+
+  const goTo   = useCallback((p: number) => setPage(Math.max(1, Math.min(p, totalPages))), [totalPages]);
+  const next   = useCallback(() => goTo(page + 1), [page, goTo]);
+  const prev   = useCallback(() => goTo(page - 1), [page, goTo]);
+  const reset  = useCallback(() => setPage(1), []);
+
+  return { page, limit, total, totalPages, setTotal, goTo, next, prev, reset };
+}
+
+### src\admin\pages\AuditLogsPage.tsx
+import { useState, useEffect, useCallback } from 'react';
+import { Shield, CheckCircle, XCircle, MinusCircle } from 'lucide-react';
+import PageHeader from '../components/PageHeader';
+import Pagination from '@/shared/components/Pagination';
+import Spinner from '@/shared/components/Spinner';
+import EmptyState from '@/shared/components/EmptyState';
+import Badge from '@/shared/components/Badge';
+import { adminApi } from '@/lib/api-admin';
+import { useAsync } from '@/lib/hooks/useAsync';
+import { usePagination } from '@/lib/hooks/usePagination';
+import { formatDate, cn } from '@/lib/utils';
+
+interface AuditEvent {
+  id: string; timestamp: string; eventType: string;
+  actorType: string; actorId: string;
+  conversationId: string | null; action: string;
+  resource: string; result: 'SUCCESS' | 'FAILURE' | 'PARTIAL';
+  ipAddress: string;
+}
+
+const resultConfig = {
+  SUCCESS: { icon: CheckCircle, color: 'text-sage-500', badge: 'bg-sage-50 text-sage-700 border-sage-200' },
+  FAILURE: { icon: XCircle,     color: 'text-red-500',  badge: 'bg-red-50 text-red-700 border-red-200'   },
+  PARTIAL: { icon: MinusCircle, color: 'text-amber-500',badge: 'bg-amber-50 text-amber-700 border-amber-200' },
+};
+
+const EVENT_TYPES = [
+  'AUTH_ATTEMPT', 'AUTH_SUCCESS', 'AUTH_FAILURE', 'AUTH_LOCKOUT',
+  'DIGIHEALTH_QUERY', 'TICKET_CREATED', 'ESCALATION_TRIGGERED',
+  'CONVERSATION_STARTED', 'CONVERSATION_CLOSED', 'ADMIN_LOGIN',
+];
+
+export default function AuditLogsPage() {
+  const [eventType, setEventType] = useState('');
+  const { page, limit, total, totalPages, setTotal, next, prev, goTo, reset } = usePagination(30);
+  const { data, loading, run } = useAsync<{ items: AuditEvent[]; total: number }>();
+
+  const load = useCallback(() => {
+    run(adminApi.listAuditEvents(page, limit, eventType || undefined)).then((res) => {
+      if (res) setTotal(res.total);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, limit, eventType]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const events = data?.items ?? [];
+
+  return (
+    <div className="p-6 space-y-5 w-full">
+      <PageHeader
+        title="Journaux d'audit"
+        subtitle="Historique immuable de toutes les actions système — Lecture seule"
+      />
+
+      {/* Filter */}
+      <div className="card p-4 flex gap-3">
+        <select
+          value={eventType}
+          onChange={(e) => { setEventType(e.target.value); reset(); }}
+          className="input-base w-auto"
+          aria-label="Filtrer par type d'événement"
+        >
+          <option value="">Tous les événements</option>
+          {EVENT_TYPES.map((t) => (
+            <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>
+          ))}
+        </select>
+        <div className="flex items-center gap-1.5 text-xs text-slate-500 ml-auto">
+          <Shield className="h-3.5 w-3.5" />
+          Logs signés HMAC-SHA256 — Intégrité garantie
+        </div>
+      </div>
+
+      {/* Log table */}
+      <div className="card overflow-hidden">
+        {loading ? (
+          <div className="flex items-center justify-center py-16"><Spinner size="lg" /></div>
+        ) : events.length > 0 ? (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs" aria-label="Journaux d'audit">
+                <thead>
+                  <tr className="border-b border-surface-border">
+                    {['Horodatage', 'Événement', 'Acteur', 'Action', 'Ressource', 'Résultat', 'IP'].map((h) => (
+                      <th key={h} className="px-4 py-3 text-left font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-surface-border font-mono">
+                  {events.map((ev) => {
+                    const rc = resultConfig[ev.result];
+                    const ResultIcon = rc.icon;
+                    return (
+                      <tr key={ev.id} className="hover:bg-surface-raised transition-colors">
+                        <td className="px-4 py-2.5 text-slate-500 whitespace-nowrap">{formatDate(ev.timestamp)}</td>
+                        <td className="px-4 py-2.5">
+                          <span className="text-navy-600 font-semibold">{ev.eventType.replace(/_/g, '_\u200B')}</span>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <span className="text-slate-600">{ev.actorType}</span>
+                          <span className="text-slate-400 ml-1">#{ev.actorId.slice(0, 8)}</span>
+                        </td>
+                        <td className="px-4 py-2.5 text-slate-600 max-w-[160px] truncate" title={ev.action}>{ev.action}</td>
+                        <td className="px-4 py-2.5 text-slate-500 max-w-[140px] truncate" title={ev.resource}>{ev.resource}</td>
+                        <td className="px-4 py-2.5">
+                          <Badge className={cn('border', rc.badge)}>
+                            <ResultIcon className={cn('h-3 w-3', rc.color)} />
+                            {ev.result}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-2.5 text-slate-400">{ev.ipAddress}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="px-4 py-3 border-t border-surface-border flex items-center justify-between">
+              <p className="text-xs text-slate-500">{(page - 1) * limit + 1}–{Math.min(page * limit, total)} sur {total}</p>
+              <Pagination page={page} totalPages={totalPages} onNext={next} onPrev={prev} onGoTo={goTo} />
+            </div>
+          </>
+        ) : (
+          <EmptyState icon={Shield} title="Aucun événement" description="Aucun événement d'audit ne correspond à vos filtres." />
+        )}
+      </div>
+    </div>
+  );
+}
+
+### src\admin\pages\ConversationDetailPage.tsx
+import { useEffect, useCallback } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import {
+  ArrowLeft, MessageSquare, Phone, Send, CheckCircle,
+  Clock, User, FileText, Mail,
+} from 'lucide-react';
+import PageHeader from '../components/PageHeader';
+import SentimentBadge from '../components/SentimentBadge';
+import Badge from '@/shared/components/Badge';
+import Spinner from '@/shared/components/Spinner';
+import { adminApi } from '@/lib/api-admin';
+import { useAsync } from '@/lib/hooks/useAsync';
+import {
+  formatDate, formatDuration, statusBadgeColor, statusLabel,
+  channelLabel, scoreToPercent, cn,
+} from '@/lib/utils';
+import type { Conversation } from '@/types/conversation';
+import toast from 'react-hot-toast';
+
+export default function ConversationDetailPage() {
+  const { id }    = useParams<{ id: string }>();
+  const navigate  = useNavigate();
+  const convAsync = useAsync<Conversation>();
+  const sendAsync = useAsync<{ status: string }>();
+
+  const load = useCallback(() => {
+    if (!id) return;
+    convAsync.run(adminApi.getConversation(id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const handleSendEmail = async () => {
+    if (!id) return;
+    const res = await sendAsync.run(adminApi.sendEmail(id));
+    if (res !== null) {
+      toast.success(res.status === 'sent' ? 'Email envoyé avec succès' : `Statut de l’email : ${res.status}`);
+      load();
+    }
+  };
+
+  const conv = convAsync.data;
+
+  if (convAsync.loading) {
+    return (
+      <div className="flex items-center justify-center h-full py-32">
+        <Spinner size="lg" />
+      </div>
+    );
+  }
+
+  if (!conv || convAsync.error) {
+    return (
+      <div className="p-6">
+        <p className="text-sm text-red-600">{convAsync.error ?? 'Conversation introuvable'}</p>
+        <button onClick={() => navigate(-1)} className="btn-secondary mt-4 text-sm">Retour</button>
+      </div>
+    );
+  }
+
+  const sentPct = scoreToPercent(conv.sentimentScore);
+
+  return (
+    <div className="p-6 max-w-5xl space-y-5">
+      {/* Back */}
+      <button
+        onClick={() => navigate(-1)}
+        className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-[#b51a1a] transition-colors mb-2"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        Retour aux conversations
+      </button>
+
+      <PageHeader
+        title={`Conversation — ${conv.assureNom ?? 'Non identifié'}`}
+        subtitle={conv.id}
+      />
+
+      {/* Meta strip */}
+      <div className="card p-4 flex flex-wrap gap-4">
+        <div className="flex items-center gap-2">
+          {conv.channel === 'CHAT_WEB'
+            ? <MessageSquare className="h-4 w-4 text-[#b51a1a]/60" />
+            : <Phone className="h-4 w-4 text-[#b51a1a]/60" />
+          }
+          <span className="text-sm text-slate-600">{channelLabel(conv.channel)}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge className={statusBadgeColor(conv.status)} dot>{statusLabel(conv.status)}</Badge>
+        </div>
+        <SentimentBadge label={conv.sentimentLabel} />
+        <div className="flex items-center gap-1.5 text-sm text-slate-600">
+          <Clock className="h-4 w-4 text-slate-400" />
+          {formatDuration(conv.durationSeconds)}
+        </div>
+        <div className="flex items-center gap-1.5 text-sm text-slate-600">
+          <User className="h-4 w-4 text-slate-400" />
+          CIN: <span className="font-mono font-medium">{conv.assureCin ?? '—'}</span>
+        </div>
+        <div className="text-sm text-slate-500 ml-auto">
+          {formatDate(conv.startedAt)}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        {/* Transcript */}
+        <div className="card lg:col-span-2 overflow-hidden">
+          <div className="px-5 py-4 border-b border-white/50">
+            <h2 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+              <MessageSquare className="h-4 w-4 text-[#b51a1a]/70" />
+              Transcript ({conv.messages.length} messages)
+            </h2>
+          </div>
+          <div className="p-4 space-y-3 max-h-[500px] overflow-y-auto">
+            {conv.messages.filter((m) => m.role !== 'tool').map((msg) => (
+              <div
+                key={msg.id}
+                className={cn(
+                  'flex gap-2',
+                  msg.role === 'user' ? 'flex-row-reverse' : 'flex-row',
+                )}
+              >
+                <div className={cn(
+                  'px-3.5 py-2.5 rounded-2xl text-sm max-w-[75%] leading-relaxed',
+                  msg.role === 'user'
+                    ? 'bg-gradient-to-br from-[#e5504f] via-[#d62121] to-[#a91717] text-white shadow-glow-red rounded-br-sm'
+                    : 'bg-white/70 backdrop-blur-md border border-white/70 text-slate-800 shadow-glass-sm rounded-bl-sm',
+                )}>
+                  {msg.content}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Right panel */}
+        <div className="space-y-4">
+          {/* Sentiment indicator */}
+          <div className="card p-4">
+            <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Score de sentiment</h3>
+            <div className="flex items-center gap-3">
+              <div className="flex-1 h-2 bg-white/50 rounded-full overflow-hidden shadow-inner">
+                <div
+                  className={cn(
+                    'h-full rounded-full transition-all duration-700',
+                    sentPct >= 60 ? 'bg-gradient-to-r from-sage-400 to-sage-500' : sentPct >= 40 ? 'bg-gradient-to-r from-amber-400 to-amber-500' : 'bg-gradient-to-r from-red-400 to-red-500',
+                  )}
+                  style={{ width: `${sentPct}%` }}
+                />
+              </div>
+              <span className="text-sm font-bold text-slate-700">{sentPct}%</span>
+            </div>
+            <div className="mt-2">
+              <SentimentBadge label={conv.sentimentLabel} />
+            </div>
+          </div>
+
+          {/* Summary */}
+          {conv.summary && (
+            <div className="card p-4">
+              <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3 flex items-center gap-1.5">
+                <FileText className="h-3.5 w-3.5 text-[#b51a1a]/70" />
+                Résumé automatique
+              </h3>
+              <dl className="space-y-2 text-sm">
+                <div>
+                  <dt className="text-2xs text-slate-400 uppercase tracking-wide">Motif principal</dt>
+                  <dd className="text-slate-700 font-medium">{conv.summary.motifPrincipal}</dd>
+                </div>
+                <div>
+                  <dt className="text-2xs text-slate-400 uppercase tracking-wide">Résultat</dt>
+                  <dd className="text-slate-700 font-medium">{conv.summary.resultat}</dd>
+                </div>
+                {conv.summary.ticketReference && (
+                  <div>
+                    <dt className="text-2xs text-slate-400 uppercase tracking-wide">Référence ticket</dt>
+                    <dd className="font-mono text-[#b51a1a] font-medium">{conv.summary.ticketReference}</dd>
+                  </div>
+                )}
+                {conv.summary.actionsEffectuees.length > 0 && (
+                  <div>
+                    <dt className="text-2xs text-slate-400 uppercase tracking-wide mb-1">Actions effectuées</dt>
+                    <ul className="space-y-0.5">
+                      {conv.summary.actionsEffectuees.map((a, i) => (
+                        <li key={i} className="flex items-start gap-1.5 text-slate-600 text-xs">
+                          <CheckCircle className="h-3 w-3 text-sage-500 mt-0.5 flex-shrink-0" />
+                          {a}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </dl>
+            </div>
+          )}
+
+          {/* Email draft */}
+          {conv.emailDraft && (
+            <div className="card p-4">
+              <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3 flex items-center gap-1.5">
+                <Mail className="h-3.5 w-3.5 text-[#b51a1a]/70" />
+                Email auto-généré
+              </h3>
+              <div className="space-y-2 text-sm">
+                <div className="p-3 bg-white/50 backdrop-blur-sm rounded-lg border border-white/60">
+                  <p className="text-2xs text-slate-400 mb-0.5">Objet</p>
+                  <p className="text-slate-700 font-medium text-xs">{conv.emailDraft.subject}</p>
+                </div>
+                <div className="p-3 bg-white/50 backdrop-blur-sm rounded-lg border border-white/60 max-h-36 overflow-y-auto">
+                  <p className="text-2xs text-slate-400 mb-0.5">Corps</p>
+                  <p className="text-slate-600 text-xs whitespace-pre-wrap">{conv.emailDraft.body}</p>
+                </div>
+                {conv.emailDraft.actionsRequises.length > 0 && (
+                  <div>
+                    <p className="text-2xs text-slate-400 uppercase tracking-wide mb-1">Actions requises</p>
+                    <ul className="space-y-0.5">
+                      {conv.emailDraft.actionsRequises.map((a, i) => (
+                        <li key={i} className="text-xs text-slate-600 flex items-start gap-1">
+                          <span className="text-amber-500 mt-0.5">•</span> {a}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+
+              {conv.emailDraft.sentAt ? (
+                <div className="mt-3 flex items-center gap-1.5 text-xs text-sage-600">
+                  <CheckCircle className="h-3.5 w-3.5" />
+                  Envoyé le {formatDate(conv.emailDraft.sentAt)}
+                </div>
+              ) : (
+                <button
+                  onClick={handleSendEmail}
+                  disabled={sendAsync.loading}
+                  className="btn-primary w-full mt-3 text-xs py-2"
+                >
+                  {sendAsync.loading
+                    ? <Spinner size="sm" className="text-white" />
+                    : <><Send className="h-3.5 w-3.5" /> Envoyer l'email</>
+                  }
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+### src\admin\pages\ConversationsPage.tsx
+import { useState, useEffect, useCallback } from 'react';
+import { Search } from 'lucide-react';
+import PageHeader from '../components/PageHeader';
+import ConversationTable from '../components/ConversationTable';
+import Pagination from '@/shared/components/Pagination';
+import Spinner from '@/shared/components/Spinner';
+import EmptyState from '@/shared/components/EmptyState';
+import { adminApi } from '@/lib/api-admin';
+import { useAsync } from '@/lib/hooks/useAsync';
+import { usePagination } from '@/lib/hooks/usePagination';
+import type { ConversationFilters, ConversationListItem } from '@/types/conversation';
+import { MessageSquare } from 'lucide-react';
+
+const INITIAL_FILTERS: ConversationFilters = {
+  search: '',
+  channel: 'ALL',
+  status: 'ALL',
+  sentiment: 'ALL',
+  dateFrom: '',
+  dateTo: '',
+};
+
+export default function ConversationsPage() {
+  const [filters, setFilters]       = useState<ConversationFilters>(INITIAL_FILTERS);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const { page, limit, total, totalPages, setTotal, next, prev, goTo, reset } = usePagination(20);
+  const { data, loading, run } = useAsync<{ items: ConversationListItem[]; total: number }>();
+
+  // Debounce search
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedSearch(filters.search), 400);
+    return () => clearTimeout(id);
+  }, [filters.search]);
+
+  const load = useCallback(() => {
+    run(adminApi.listConversations({ ...filters, search: debouncedSearch }, page, limit)).then((res) => {
+      if (res) setTotal(res.total);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters, debouncedSearch, page, limit]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const updateFilter = <K extends keyof ConversationFilters>(key: K, value: ConversationFilters[K]) => {
+    setFilters((f) => ({ ...f, [key]: value }));
+    reset();
+  };
+
+  return (
+    <div className="p-6 space-y-5 w-full">
+      <PageHeader title="Conversations" subtitle={`${total} conversation${total !== 1 ? 's' : ''} trouvée${total !== 1 ? 's' : ''}`} />
+
+      {/* Filters */}
+      <div className="card p-4">
+        <div className="flex flex-wrap gap-3">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <input
+              type="search"
+              value={filters.search}
+              onChange={(e) => updateFilter('search', e.target.value)}
+              placeholder="Rechercher par CIN, nom…"
+              className="input-base pl-9"
+            />
+          </div>
+
+          {/* Channel */}
+          <select
+            value={filters.channel}
+            onChange={(e) => updateFilter('channel', e.target.value as ConversationFilters['channel'])}
+            className="input-base w-auto"
+            aria-label="Filtrer par canal"
+          >
+            <option value="ALL">Tous les canaux</option>
+            <option value="CHAT_WEB">Chat Web</option>
+            <option value="VOIP">Téléphone</option>
+          </select>
+
+          {/* Status */}
+          <select
+            value={filters.status}
+            onChange={(e) => updateFilter('status', e.target.value as ConversationFilters['status'])}
+            className="input-base w-auto"
+            aria-label="Filtrer par statut"
+          >
+            <option value="ALL">Tous les statuts</option>
+            <option value="ACTIVE">Active</option>
+            <option value="RESOLVED">Résolue</option>
+            <option value="ESCALATED">Escaladée</option>
+            <option value="ABANDONED">Abandonnée</option>
+          </select>
+
+          {/* Sentiment */}
+          <select
+            value={filters.sentiment}
+            onChange={(e) => updateFilter('sentiment', e.target.value as ConversationFilters['sentiment'])}
+            className="input-base w-auto"
+            aria-label="Filtrer par sentiment"
+          >
+            <option value="ALL">Tout sentiment</option>
+            <option value="SATISFAIT">Satisfait</option>
+            <option value="NEUTRE">Neutre</option>
+            <option value="INSATISFAIT">Insatisfait</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Table */}
+      <div className="card overflow-hidden">
+        {loading ? (
+          <div className="flex items-center justify-center py-16"><Spinner size="lg" /></div>
+        ) : data && data.items.length > 0 ? (
+          <>
+            <ConversationTable items={data.items} />
+            <div className="px-4 py-3 border-t border-surface-border flex items-center justify-between">
+              <p className="text-xs text-slate-500">
+                {(page - 1) * limit + 1}–{Math.min(page * limit, total)} sur {total}
+              </p>
+              <Pagination page={page} totalPages={totalPages} onNext={next} onPrev={prev} onGoTo={goTo} />
+            </div>
+          </>
+        ) : (
+          <EmptyState
+            icon={MessageSquare}
+            title="Aucune conversation"
+            description="Aucune conversation ne correspond à vos filtres."
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+### src\admin\pages\DashboardPage.tsx
+import { useState, useEffect, useCallback } from 'react';
+import {
+  MessageSquare, CheckCircle, AlertTriangle, Clock,
+  Users, Smile, Ticket as TicketIcon, TrendingUp,
+} from 'lucide-react';
+import PageHeader from '../components/PageHeader';
+import KPICard from '../components/KPICard';
+import VolumeChart from '../components/Charts/VolumeChart';
+import SentimentTrend from '../components/Charts/SentimentTrend';
+import ConversationTable from '../components/ConversationTable';
+import { adminApi } from '@/lib/api-admin';
+import { useAdminSocket } from '@/lib/hooks/useAdminSocket';
+import { useAsync } from '@/lib/hooks/useAsync';
+import Spinner from '@/shared/components/Spinner';
+import EmptyState from '@/shared/components/EmptyState';
+import type { DashboardStats, VolumeDataPoint, SentimentDataPoint } from '@/types/admin';
+import type { ConversationListItem } from '@/types/conversation';
+
+export default function DashboardPage() {
+  const statsAsync  = useAsync<DashboardStats>();
+  const volumeAsync = useAsync<VolumeDataPoint[]>();
+  const sentAsync   = useAsync<SentimentDataPoint[]>();
+  const convsAsync  = useAsync<{ items: ConversationListItem[]; total: number }>();
+
+  const [liveConvs, setLiveConvs] = useState<ConversationListItem[]>([]);
+
+  const load = useCallback(() => {
+    statsAsync.run(adminApi.getDashboardStats());
+    volumeAsync.run(adminApi.getVolumeData('today'));
+    sentAsync.run(adminApi.getSentimentTrend(7));
+    convsAsync.run(adminApi.listConversations({ status: 'ACTIVE' }, 1, 5)).then((res) => {
+      if (res) setLiveConvs(res.items);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  useAdminSocket({
+    onConversationStarted: (c) => setLiveConvs((prev) => [c, ...prev].slice(0, 5)),
+    onConversationUpdated: (c) =>
+      setLiveConvs((prev) => prev.map((x) => (x.id === c.id ? c : x))),
+  });
+
+  const s = statsAsync.data;
+
+  return (
+    <div className="p-6 space-y-6 w-full">
+      <PageHeader
+        title="Tableau de bord"
+        subtitle="Activité en temps réel — Agent IA ARS Tunisie"
+      />
+
+      {/* KPIs */}
+      {statsAsync.loading && (
+        <div className="flex justify-center py-8"><Spinner /></div>
+      )}
+
+      {s && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <KPICard
+            title="Conversations aujourd'hui"
+            value={String(s.conversationsToday)}
+            icon={MessageSquare}
+            iconColor="text-navy-600"
+            subtitle={`${s.conversationsActive} actives`}
+          />
+          <KPICard
+            title="Taux de résolution"
+            value={`${s.resolutionRate.toFixed(1)}%`}
+            icon={CheckCircle}
+            iconColor="text-sage-600"
+          />
+          <KPICard
+            title="Taux d'escalade"
+            value={`${s.escalationRate.toFixed(1)}%`}
+            icon={AlertTriangle}
+            iconColor="text-amber-600"
+          />
+          <KPICard
+            title="Temps de réponse moyen"
+            value={`${(s.avgResponseTimeMs / 1000).toFixed(1)}s`}
+            icon={Clock}
+            iconColor="text-purple-500"
+          />
+          <KPICard
+            title="Tickets ouverts"
+            value={String(s.ticketsOpenCount)}
+            icon={TicketIcon}
+            iconColor="text-red-500"
+          />
+          <KPICard
+            title="Satisfaction client"
+            value={`${s.satisfactionScore.toFixed(1)} / 5`}
+            icon={Smile}
+            iconColor="text-sage-600"
+          />
+          <KPICard
+            title="Conversations actives"
+            value={String(s.conversationsActive)}
+            icon={Users}
+            iconColor="text-navy-600"
+          />
+          <KPICard
+            title="Score sentiment moyen"
+            value={`${(((s.avgSentimentScore + 1) / 2) * 100).toFixed(0)}%`}
+            icon={TrendingUp}
+            iconColor="text-navy-400"
+          />
+        </div>
+      )}
+
+      {/* Charts */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="card p-5 lg:col-span-2">
+          <h2 className="text-sm font-semibold text-slate-700 mb-4">Volume d'interactions (aujourd'hui)</h2>
+          {volumeAsync.loading ? (
+            <div className="h-[220px] flex items-center justify-center"><Spinner /></div>
+          ) : volumeAsync.data ? (
+            <VolumeChart data={volumeAsync.data} />
+          ) : null}
+        </div>
+
+        <div className="card p-5">
+          <h2 className="text-sm font-semibold text-slate-700 mb-4">Satisfaction (7 jours)</h2>
+          {sentAsync.loading ? (
+            <div className="h-[180px] flex items-center justify-center"><Spinner /></div>
+          ) : sentAsync.data ? (
+            <SentimentTrend data={sentAsync.data} />
+          ) : null}
+        </div>
+      </div>
+
+      {/* Live conversations */}
+      <div className="card overflow-hidden">
+        <div className="px-5 py-4 border-b border-surface-border flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-slate-700">Conversations actives</h2>
+          <span className="flex items-center gap-1.5 text-xs text-sage-600">
+            <span className="h-2 w-2 rounded-full bg-sage-400 animate-pulse" />
+            En direct
+          </span>
+        </div>
+        {liveConvs.length > 0 ? (
+          <ConversationTable items={liveConvs} />
+        ) : (
+          <EmptyState
+            icon={MessageSquare}
+            title="Aucune conversation active"
+            description="Les nouvelles conversations apparaîtront ici en temps réel."
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+### src\admin\pages\KnowledgeBasePage.tsx
+import { useState, useEffect, useCallback } from 'react';
+import { BookOpen, CheckCircle, Plus, Trash2, XCircle } from 'lucide-react';
+import toast from 'react-hot-toast';
+import PageHeader from '../components/PageHeader';
+import Spinner from '@/shared/components/Spinner';
+import EmptyState from '@/shared/components/EmptyState';
+import Modal from '@/shared/components/Modal';
+import { adminApi, type KnowledgeDoc } from '@/lib/api-admin';
+import { useAsync } from '@/lib/hooks/useAsync';
+import { formatDate } from '@/lib/utils';
+
+interface DocumentForm {
+  source: string;
+  language: 'fr' | 'tn';
+  intent: string;
+  title: string;
+  question: string;
+  answer: string;
+}
+
+const EMPTY_FORM: DocumentForm = {
+  source: '',
+  language: 'fr',
+  intent: '',
+  title: '',
+  question: '',
+  answer: '',
+};
+
+export default function KnowledgeBasePage() {
+  const docsAsync = useAsync<KnowledgeDoc[]>();
+  const createAsync = useAsync<KnowledgeDoc>();
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const load = useCallback(() => {
+    void docsAsync.run(adminApi.listDocuments());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const setField = <K extends keyof DocumentForm>(key: K, value: DocumentForm[K]) => {
+    setForm((current) => ({ ...current, [key]: value }));
+  };
+
+  const handleCreate = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const source = form.source.trim();
+    const question = form.question.trim();
+    const answer = form.answer.trim();
+    if (!source || !question || !answer) {
+      toast.error('La source, la question et la réponse sont obligatoires.');
+      return;
+    }
+
+    const created = await createAsync.run(adminApi.createDocument({
+      source,
+      language: form.language,
+      intent: form.intent.trim() || null,
+      title: form.title.trim() || null,
+      question,
+      answer,
+    }));
+    if (created) {
+      toast.success('Entrée ajoutée à la base de connaissances.');
+      setForm(EMPTY_FORM);
+      load();
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteId) return;
+    setDeleting(true);
+    try {
+      await adminApi.deleteDocument(deleteId);
+      toast.success('Entrée supprimée.');
+      setDeleteId(null);
+      load();
+    } catch {
+      toast.error('Impossible de supprimer cette entrée. Vérifiez vos droits et réessayez.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const docs = docsAsync.data ?? [];
+
+  return (
+    <div className="p-6 space-y-5 w-full">
+      <PageHeader title="Base de connaissances" subtitle="Questions et réponses indexées pour le RAG — Agent IA" />
+
+      <form onSubmit={handleCreate} className="card p-5 space-y-4">
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+          <Plus className="h-4 w-4 text-[#b51a1a]" />
+          Ajouter une entrée
+        </h2>
+        <p className="text-xs text-slate-500">
+          Le backend accepte des questions et réponses textuelles. L’import de fichiers n’est pas disponible dans son API actuelle.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="space-y-1 text-xs text-slate-600">
+            Source *
+            <input
+              value={form.source}
+              onChange={(event) => setField('source', event.target.value)}
+              className="input-base"
+              maxLength={128}
+              required
+            />
+          </label>
+          <label className="space-y-1 text-xs text-slate-600">
+            Langue
+            <select
+              value={form.language}
+              onChange={(event) => setField('language', event.target.value as DocumentForm['language'])}
+              className="input-base"
+            >
+              <option value="fr">Français</option>
+              <option value="tn">Tunisien</option>
+            </select>
+          </label>
+          <label className="space-y-1 text-xs text-slate-600">
+            Titre
+            <input
+              value={form.title}
+              onChange={(event) => setField('title', event.target.value)}
+              className="input-base"
+              maxLength={1000}
+            />
+          </label>
+          <label className="space-y-1 text-xs text-slate-600">
+            Intention
+            <input
+              value={form.intent}
+              onChange={(event) => setField('intent', event.target.value)}
+              className="input-base"
+              maxLength={64}
+            />
+          </label>
+        </div>
+        <label className="block space-y-1 text-xs text-slate-600">
+          Question *
+          <textarea
+            value={form.question}
+            onChange={(event) => setField('question', event.target.value)}
+            className="input-base min-h-20"
+            maxLength={4000}
+            required
+          />
+        </label>
+        <label className="block space-y-1 text-xs text-slate-600">
+          Réponse officielle *
+          <textarea
+            value={form.answer}
+            onChange={(event) => setField('answer', event.target.value)}
+            className="input-base min-h-28"
+            maxLength={8000}
+            required
+          />
+        </label>
+        <div className="flex justify-end">
+          <button type="submit" disabled={createAsync.loading} className="btn-primary text-sm">
+            {createAsync.loading ? <Spinner size="sm" className="text-white" /> : 'Ajouter à la base'}
+          </button>
+        </div>
+        {createAsync.error && <p role="alert" className="text-sm text-red-600">{createAsync.error}</p>}
+      </form>
+
+      <div className="card overflow-hidden">
+        {docsAsync.loading ? (
+          <div className="flex items-center justify-center py-12"><Spinner size="lg" /></div>
+        ) : docsAsync.error ? (
+          <p role="alert" className="p-5 text-sm text-red-600">{docsAsync.error}</p>
+        ) : docs.length > 0 ? (
+          <ul className="divide-y divide-white/40" aria-label="Documents indexés">
+            {docs.map((doc) => (
+              <li key={doc.id} className="flex items-start gap-4 px-5 py-4 hover:bg-white/40 transition-colors">
+                <div className="mt-1 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-white/60 border border-white/60">
+                  <BookOpen className="h-4 w-4 text-[#b51a1a]/70" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-slate-800">{doc.title || doc.question}</p>
+                  <p className="mt-1 text-xs text-slate-500">{doc.question}</p>
+                  <p className="mt-1 line-clamp-2 text-xs text-slate-400">{doc.answer}</p>
+                  <p className="mt-2 text-[11px] text-slate-400">
+                    {doc.source} · {doc.language ?? 'langue non précisée'} · {formatDate(doc.createdAt)}
+                    {doc.intent ? ` · ${doc.intent}` : ''}
+                  </p>
+                </div>
+                <span className={`flex items-center gap-1 text-xs ${doc.isActive ? 'text-sage-600' : 'text-slate-400'}`}>
+                  {doc.isActive
+                    ? <><CheckCircle className="h-3.5 w-3.5" />Actif</>
+                    : <><XCircle className="h-3.5 w-3.5" />Inactif</>}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setDeleteId(doc.id)}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-500"
+                  aria-label={`Supprimer ${doc.title || doc.question}`}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState
+            icon={BookOpen}
+            title="Base de connaissances vide"
+            description="Ajoutez une question et sa réponse officielle pour alimenter la recherche."
+          />
+        )}
+      </div>
+
+      <Modal open={!!deleteId} onClose={() => setDeleteId(null)} title="Supprimer l’entrée" size="sm">
+        <p className="mb-5 text-sm text-slate-600">Cette entrée sera supprimée de la base de connaissances.</p>
+        <div className="flex justify-end gap-3">
+          <button type="button" onClick={() => setDeleteId(null)} className="btn-secondary">Annuler</button>
+          <button type="button" onClick={() => void handleDelete()} disabled={deleting} className="btn-danger">
+            {deleting ? <Spinner size="sm" className="text-white" /> : 'Supprimer'}
+          </button>
+        </div>
+      </Modal>
+    </div>
+  );
+}
+
+### src\admin\pages\LoginPage.tsx
+import { useState, useId, useRef, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  Eye,
+  EyeOff,
+  Mail,
+  Lock,
+  KeyRound,
+  ShieldCheck,
+  ArrowRight,
+  AlertCircle,
+} from 'lucide-react';
+import { useAuthStore } from '@/store/authStore';
+import { adminApi } from '@/lib/api-admin';
+import { ApiError } from '@/lib/api';
+import Spinner from '@/shared/components/Spinner';
+import toast from 'react-hot-toast';
+
+const FEED_LINES = [
+  'Ticket créé — Remboursement soins',
+  'Dossier consulté — DigiHealth',
+  'Escalade → agent humain',
+  'Résumé généré — Réclamation',
+  'Éligibilité vérifiée — DigiHealth',
+  'Email de suivi envoyé',
+];
+
+function useReducedMotion() {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReduced(mq.matches);
+    const handler = () => setReduced(mq.matches);
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, []);
+  return reduced;
+}
+
+function MeshPattern() {
+  return (
+    <svg className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.05]" aria-hidden="true">
+      <defs>
+        <pattern id="ars-star" width="56" height="56" patternUnits="userSpaceOnUse">
+          <path
+            d="M28 4 L34 20 L52 20 L38 30 L44 48 L28 38 L12 48 L18 30 L4 20 L22 20 Z"
+            fill="none"
+            stroke="#eceef1"
+            strokeWidth="0.75"
+          />
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill="url(#ars-star)" />
+    </svg>
+  );
+}
+
+function GrainOverlay() {
+  return (
+    <svg className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.035] mix-blend-overlay" aria-hidden="true">
+      <filter id="ars-grain">
+        <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch" result="noise" />
+        <feColorMatrix in="noise" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.5 0" />
+      </filter>
+      <rect width="100%" height="100%" filter="url(#ars-grain)" />
+    </svg>
+  );
+}
+
+function GlowOrbs() {
+  return (
+    <>
+      <div className="pointer-events-none absolute -top-24 left-1/4 h-72 w-72 rounded-full bg-red-500/10 blur-[100px]" aria-hidden />
+      <div className="pointer-events-none absolute bottom-0 right-0 h-64 w-64 rounded-full bg-red-600/10 blur-[100px]" aria-hidden />
+    </>
+  );
+}
+
+function Stat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
+  return (
+    <div>
+      <p className={`font-mono text-xl ${accent ? 'text-navy-400' : 'text-white'}`}>{value}</p>
+      <p className="mt-1 text-[11px] leading-tight text-ink-500">{label}</p>
+    </div>
+  );
+}
+
+function TrustMark({ icon, label }: { icon: React.ReactNode; label: string }) {
+  return (
+    <div className="flex items-center gap-1.5 text-ink-500">
+      <span className="text-ink-500">{icon}</span>
+      <span className="text-[10.5px] uppercase tracking-[0.06em]">{label}</span>
+    </div>
+  );
+}
+
+interface OtpInputProps {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  length?: number;
+  disabled?: boolean;
+  error?: boolean;
+  describedBy?: string | undefined;
+}
+
+function OtpInput({ id, value, onChange, length = 6, disabled, error, describedBy }: OtpInputProps) {
+  const inputsRef = useRef<Array<HTMLInputElement | null>>([]);
+  const digits = Array.from({ length }, (_, i) => value[i] ?? '');
+
+  const setDigit = (index: number, digit: string) => {
+    const chars = value.split('');
+    chars[index] = digit;
+    onChange(chars.join('').slice(0, length));
+  };
+
+  const handleChange = (index: number, raw: string) => {
+    const digit = raw.replace(/\D/g, '').slice(-1);
+    setDigit(index, digit);
+    if (digit && index < length - 1) {
+      inputsRef.current[index + 1]?.focus();
+    }
+  };
+
+  const handleKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Backspace' && !digits[index] && index > 0) {
+      inputsRef.current[index - 1]?.focus();
+    }
+    if (e.key === 'ArrowLeft' && index > 0) inputsRef.current[index - 1]?.focus();
+    if (e.key === 'ArrowRight' && index < length - 1) inputsRef.current[index + 1]?.focus();
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, length);
+    if (!pasted) return;
+    e.preventDefault();
+    onChange(pasted);
+    const focusIndex = Math.min(pasted.length, length - 1);
+    requestAnimationFrame(() => inputsRef.current[focusIndex]?.focus());
+  };
+
+  return (
+    <div
+      role="group"
+      aria-label="Code d'authentification à 6 chiffres"
+      className="flex gap-2 sm:gap-2.5"
+      onPaste={handlePaste}
+    >
+      {digits.map((digit, index) => (
+        <input
+          key={index}
+          ref={(el) => {
+            inputsRef.current[index] = el;
+          }}
+          id={index === 0 ? id : undefined}
+          type="text"
+          inputMode="numeric"
+          autoComplete={index === 0 ? 'one-time-code' : 'off'}
+          maxLength={1}
+          value={digit}
+          disabled={disabled}
+          aria-invalid={error || undefined}
+          aria-describedby={describedBy}
+          onChange={(e) => handleChange(index, e.target.value)}
+          onKeyDown={(e) => handleKeyDown(index, e)}
+          className={`h-12 w-full rounded-xl border bg-white/[0.04] backdrop-blur-md text-center font-mono text-lg tracking-widest text-white transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-navy-500/25 disabled:opacity-50 ${
+            error ? 'border-navy-500' : 'border-white/10 focus:border-navy-500'
+          }`}
+        />
+      ))}
+    </div>
+  );
+}
+
+function LiveOpsPanel() {
+  const reducedMotion = useReducedMotion();
+  const [activeConvos, setActiveConvos] = useState(247);
+  const [resolutionRate, setResolutionRate] = useState(62);
+  const [latency, setLatency] = useState(1.8);
+  const [feedIndex, setFeedIndex] = useState(0);
+  const [sparkDrawn, setSparkDrawn] = useState(false);
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setSparkDrawn(true));
+    if (reducedMotion) return () => cancelAnimationFrame(raf);
+
+    const feedTimer = setInterval(() => {
+      setFeedIndex((i) => (i + 1) % FEED_LINES.length);
+    }, 3200);
+
+    const statsTimer = setInterval(() => {
+      setActiveConvos((v) => Math.max(210, Math.min(290, v + Math.round((Math.random() - 0.5) * 8))));
+      setResolutionRate((v) => Math.max(58, Math.min(68, Math.round((v + (Math.random() - 0.5)) * 10) / 10)));
+      setLatency((v) => Math.max(1.4, Math.min(2.4, Math.round((v + (Math.random() - 0.5) * 0.2) * 10) / 10)));
+    }, 2600);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      clearInterval(feedTimer);
+      clearInterval(statsTimer);
+    };
+  }, [reducedMotion]);
+
+  const sparkPoints = '0,34 14,30 28,32 42,22 56,26 70,14 84,18 98,6 112,10 126,2';
+
+  return (
+    <div
+      className="relative hidden h-full w-full flex-col justify-between overflow-hidden bg-ink-950 bg-mesh-dark px-14 py-16 lg:flex"
+      aria-hidden="true"
+    >
+      <MeshPattern />
+      <GrainOverlay />
+      <GlowOrbs />
+
+      <div className="relative z-10">
+        <div className="mb-16 flex items-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-navy-500/30 bg-navy-500/15 backdrop-blur-sm">
+            <ShieldCheck className="h-4 w-4 text-navy-400" />
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-ink-200">ARS Tunisie</p>
+            <p className="text-[11px] uppercase tracking-[0.18em] text-ink-500">Département Maladie</p>
+          </div>
+        </div>
+
+        <p className="mb-5 text-[11px] font-medium uppercase tracking-[0.22em] text-navy-400">
+          Agent IA Conversationnel
+        </p>
+        <h1 className="font-display text-[2.75rem] leading-[1.08] text-white">Moins d'attente.</h1>
+        <h1 className="mb-6 font-display text-[2.75rem] leading-[1.08] text-ink-300">Plus de réponses.</h1>
+        <p className="max-w-[380px] text-[15px] leading-relaxed text-ink-400">
+          Chaque conversation est résumée et chaque réclamation devient un ticket, en quelques secondes.
+        </p>
+      </div>
+
+      <div className="relative z-10 space-y-8">
+        <div className="grid grid-cols-3 gap-6 border-b border-ink-700/60 pb-6">
+          <Stat label="Conversations actives" value={activeConvos.toLocaleString('fr-FR')} />
+          <Stat label="Taux de résolution" value={`${resolutionRate.toFixed(0)}%`} accent />
+          <Stat label="Latence moyenne" value={`${latency.toFixed(1)}s`} />
+        </div>
+
+        <div>
+          <svg viewBox="0 0 130 40" className="mb-1 h-10 w-full" preserveAspectRatio="none">
+            <polyline
+              points={sparkPoints}
+              fill="none"
+              stroke="#d62121"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              style={{
+                strokeDasharray: 220,
+                strokeDashoffset: sparkDrawn ? 0 : 220,
+                transition: 'stroke-dashoffset 1.6s ease-out',
+              }}
+            />
+          </svg>
+          <p className="text-[11px] uppercase tracking-[0.1em] text-ink-500">
+            Taux de résolution — 7 derniers jours
+          </p>
+        </div>
+
+        <div className="h-6 overflow-hidden">
+          <p key={feedIndex} className="animate-fade-in font-mono text-[12.5px] text-ink-400">
+            <span className="text-navy-400">→</span> {FEED_LINES[feedIndex]}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-5 pt-2">
+          <TrustMark icon={<Lock className="h-3 w-3" />} label="TLS 1.3" />
+          <TrustMark icon={<KeyRound className="h-3 w-3" />} label="MFA TOTP" />
+          <TrustMark icon={<ShieldCheck className="h-3 w-3" />} label="Audit HMAC-256" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function LoginPage() {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [totp, setTotp] = useState('');
+  const [showPwd, setShowPwd] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState<{ email?: string; password?: string; totp?: string; general?: string }>({});
+
+  const login = useAuthStore((s) => s.login);
+  const navigate = useNavigate();
+
+  const emailId = useId();
+  const pwdId = useId();
+  const totpId = useId();
+
+  const validate = () => {
+    const e: typeof errors = {};
+    if (!email.match(/^[^\s@]+@[^\s@]+\.[^\s@]+$/)) e.email = 'Adresse email invalide';
+    if (password.length < 8) e.password = 'Mot de passe requis';
+    if (!/^\d{6}$/.test(totp)) e.totp = 'Code à 6 chiffres requis';
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validate()) return;
+    setLoading(true);
+    setErrors({});
+    try {
+      const { user, token } = await adminApi.login(email.trim(), password, totp.trim());
+      login({ ...user, token });
+      toast.success(`Bienvenue, ${user.prenom} !`);
+      navigate('/admin/dashboard');
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.status === 401) {
+          setErrors({ general: 'Identifiants ou code TOTP invalide.' });
+        } else if (err.status === 423) {
+          setErrors({ general: 'Compte temporairement verrouillé. Réessayez dans 15 minutes.' });
+        } else {
+          setErrors({ general: 'Une erreur est survenue. Réessayez.' });
+        }
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="w-full min-h-screen bg-ink-950 bg-mesh-dark lg:grid lg:grid-cols-[1.15fr_1fr]">
+      <LiveOpsPanel />
+
+      <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-6 py-10 sm:px-10">
+        <GrainOverlay />
+        <GlowOrbs />
+
+        <div className="relative z-10 mb-10 flex items-center gap-3 lg:hidden">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-navy-500/30 bg-navy-500/15 backdrop-blur-sm">
+            <ShieldCheck className="h-4 w-4 text-navy-400" />
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-ink-200">ARS Tunisie</p>
+            <p className="text-[11px] uppercase tracking-[0.18em] text-ink-500">Agent IA Conversationnel</p>
+          </div>
+        </div>
+
+        <div className="relative z-10 w-full max-w-[400px]">
+          <p className="mb-2 hidden text-[11px] font-semibold uppercase tracking-[0.2em] text-navy-400 lg:block">
+            Administration ARS
+          </p>
+          <h2 className="font-display text-[1.9rem] leading-tight text-white">Connexion agent</h2>
+          <p className="mb-8 mt-2 text-[13.5px] leading-relaxed text-ink-400">
+            Accès réservé aux agents autorisés du Département Maladie.
+          </p>
+
+          <div className="relative rounded-[28px] border border-white/10 bg-ink-900/40 p-6 shadow-glass-dark backdrop-blur-2xl ring-1 ring-white/5 sm:p-8">
+            {errors.general && (
+              <div
+                className="mb-5 flex items-start gap-2.5 rounded-2xl border border-navy-500/20 bg-navy-500/10 backdrop-blur-sm p-3.5"
+                role="alert"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-navy-400" />
+                <p className="text-[13px] leading-snug text-navy-300">{errors.general}</p>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+              <div>
+                <label htmlFor={emailId} className="mb-1.5 block text-[12.5px] font-medium text-ink-300">
+                  Email
+                </label>
+                <div className="relative">
+                  <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-500" />
+                  <input
+                    id={emailId}
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="agent@ars.tn"
+                    className={`w-full rounded-xl border bg-white/[0.04] backdrop-blur-md py-2.5 pl-10 pr-3.5 text-[13.5px] text-white placeholder:text-ink-500 transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-navy-500/25 ${
+                      errors.email ? 'border-navy-500' : 'border-white/10 focus:border-navy-500'
+                    }`}
+                    aria-invalid={!!errors.email}
+                    aria-describedby={errors.email ? `${emailId}-err` : undefined}
+                    disabled={loading}
+                  />
+                </div>
+                {errors.email && (
+                  <p id={`${emailId}-err`} className="mt-1.5 flex items-center gap-1 text-[12px] text-navy-400">
+                    <AlertCircle className="h-3 w-3" /> {errors.email}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor={pwdId} className="mb-1.5 block text-[12.5px] font-medium text-ink-300">
+                  Mot de passe
+                </label>
+                <div className="relative">
+                  <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-500" />
+                  <input
+                    id={pwdId}
+                    type={showPwd ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className={`w-full rounded-xl border bg-white/[0.04] backdrop-blur-md py-2.5 pl-10 pr-10 text-[13.5px] text-white placeholder:text-ink-500 transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-navy-500/25 ${
+                      errors.password ? 'border-navy-500' : 'border-white/10 focus:border-navy-500'
+                    }`}
+                    aria-invalid={!!errors.password}
+                    aria-describedby={errors.password ? `${pwdId}-err` : undefined}
+                    disabled={loading}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPwd((v) => !v)}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-ink-500 transition-colors hover:text-ink-300"
+                    aria-label={showPwd ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                  >
+                    {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+                {errors.password && (
+                  <p id={`${pwdId}-err`} className="mt-1.5 flex items-center gap-1 text-[12px] text-navy-400">
+                    <AlertCircle className="h-3 w-3" /> {errors.password}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor={totpId} className="mb-1.5 block text-[12.5px] font-medium text-ink-300">
+                  Code TOTP <span className="text-ink-500">· Authentificateur</span>
+                </label>
+                <OtpInput
+                  id={totpId}
+                  value={totp}
+                  onChange={setTotp}
+                  disabled={loading}
+                  error={!!errors.totp}
+                  describedBy={errors.totp ? `${totpId}-err` : undefined}
+                />
+                {errors.totp && (
+                  <p id={`${totpId}-err`} className="mt-1.5 flex items-center gap-1 text-[12px] text-navy-400">
+                    <AlertCircle className="h-3 w-3" /> {errors.totp}
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="group relative mt-2 w-full overflow-hidden rounded-xl bg-gradient-to-br from-[#e5504f] via-[#d62121] to-[#a91717] py-3.5 text-[13.5px] font-semibold text-white shadow-glow-red transition-all duration-200 hover:shadow-glow-red-lg hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:shadow-none"
+              >
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-0 -translate-x-full skew-x-12 bg-white/15 transition-transform duration-700 group-hover:translate-x-full"
+                />
+                <span className="relative flex items-center justify-center gap-2">
+                  {loading ? (
+                    <Spinner size="sm" className="text-white" />
+                  ) : (
+                    <>
+                      Se connecter
+                      <ArrowRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" />
+                    </>
+                  )}
+                </span>
+              </button>
+            </form>
+
+            <p className="mt-3 text-center text-[12.5px] text-ink-500">
+              Création de compte gérée par un administrateur ARS.
+            </p>
+            <p className="mt-5 text-center text-[12.5px] text-ink-500">
+              Besoin d'aide ?{' '}
+              <a
+                href="mailto:support-it@ars.tn"
+                className="font-medium text-ink-300 underline-offset-2 hover:text-navy-400 hover:underline"
+              >
+                Contactez le support IT
+              </a>
+            </p>
+          </div>
+
+          <div className="mt-7 flex items-center justify-center gap-5 lg:hidden">
+            <TrustMark icon={<Lock className="h-3 w-3" />} label="TLS 1.3" />
+            <TrustMark icon={<KeyRound className="h-3 w-3" />} label="MFA TOTP" />
+          </div>
+
+          <p className="mt-8 text-center text-[11.5px] text-ink-600">
+            ARS Tunisie — Département Maladie · Accès réservé aux agents autorisés
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+### src\admin\pages\SettingsPage.tsx
+import { useState } from 'react';
+import { Save, Sliders, AlertTriangle, Clock, MessageSquare } from 'lucide-react';
+import PageHeader from '../components/PageHeader';
+import Spinner from '@/shared/components/Spinner';
+import toast from 'react-hot-toast';
+
+interface EscalationSettings {
+  sentimentThreshold: number;
+  maxAuthAttempts: number;
+  maxConversationDurationMin: number;
+  maxUnresolvedTurns: number;
+  inactivityTimeoutMin: number;
+}
+
+const DEFAULTS: EscalationSettings = {
+  sentimentThreshold: -0.6,
+  maxAuthAttempts: 3,
+  maxConversationDurationMin: 15,
+  maxUnresolvedTurns: 3,
+  inactivityTimeoutMin: 5,
+};
+
+export default function SettingsPage() {
+  const [settings, setSettings] = useState<EscalationSettings>(DEFAULTS);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  const handleSave = async () => {
+    setSaving(true);
+    setSaved(false);
+    // In production: PATCH /api/admin/settings
+    await new Promise((r) => setTimeout(r, 800));
+    setSaving(false);
+    setSaved(true);
+    toast.success('Paramètres enregistrés');
+    setTimeout(() => setSaved(false), 3000);
+  };
+
+  const update = <K extends keyof EscalationSettings>(key: K, val: EscalationSettings[K]) =>
+    setSettings((s) => ({ ...s, [key]: val }));
+
+  return (
+    <div className="w-full p-6 space-y-6">
+      <PageHeader title="Paramètres système" subtitle="Configuration des règles métier de l'agent IA" />
+
+      {/* Escalation rules */}
+      <div className="card p-5 space-y-5">
+        <div className="flex items-center gap-2 pb-3 border-b border-surface-border">
+          <AlertTriangle className="h-4 w-4 text-amber-500" />
+          <h2 className="text-sm font-semibold text-slate-700">Règles d'escalade</h2>
+        </div>
+
+        <div className="grid gap-5">
+          {/* Sentiment */}
+          <div>
+            <label className="label-base flex items-center justify-between">
+              <span>Seuil de sentiment (escalade automatique)</span>
+              <span className="font-mono text-navy-600">{settings.sentimentThreshold}</span>
+            </label>
+            <input
+              type="range"
+              min="-1" max="0" step="0.05"
+              value={settings.sentimentThreshold}
+              onChange={(e) => update('sentimentThreshold', parseFloat(e.target.value))}
+              className="w-full accent-navy-600 mt-2"
+              aria-label="Seuil de sentiment"
+            />
+            <div className="flex justify-between text-xs text-slate-400 mt-1">
+              <span>-1 (très négatif)</span>
+              <span>0 (neutre)</span>
+            </div>
+            <p className="text-xs text-slate-500 mt-1.5">
+              L'agent escalade si le score descend en dessous de ce seuil après 2 messages.
+            </p>
+          </div>
+
+          {/* Auth attempts */}
+          <div>
+            <label className="label-base">Tentatives d'authentification max.</label>
+            <div className="flex gap-2 items-center mt-1">
+              {[2, 3, 4, 5].map((n) => (
+                <button
+                  key={n}
+                  onClick={() => update('maxAuthAttempts', n)}
+                  className={`h-8 w-8 rounded-lg text-sm font-medium border transition-colors ${
+                    settings.maxAuthAttempts === n
+                      ? 'bg-[#d62121] text-white border-[#d62121]'
+                      : 'bg-white text-slate-600 border-surface-border hover:border-navy-300'
+                  }`}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Duration */}
+          <div>
+            <label className="label-base flex items-center gap-1.5">
+              <Clock className="h-3.5 w-3.5 text-slate-400" />
+              Durée max. de conversation (minutes)
+            </label>
+            <input
+              type="number"
+              min={5} max={60}
+              value={settings.maxConversationDurationMin}
+              onChange={(e) => update('maxConversationDurationMin', parseInt(e.target.value))}
+              className="input-base w-24 mt-1"
+            />
+          </div>
+
+          {/* Unresolved turns */}
+          <div>
+            <label className="label-base flex items-center gap-1.5">
+              <MessageSquare className="h-3.5 w-3.5 text-slate-400" />
+              Tours sans résolution avant escalade
+            </label>
+            <input
+              type="number"
+              min={1} max={10}
+              value={settings.maxUnresolvedTurns}
+              onChange={(e) => update('maxUnresolvedTurns', parseInt(e.target.value))}
+              className="input-base w-24 mt-1"
+            />
+          </div>
+
+          {/* Inactivity */}
+          <div>
+            <label className="label-base flex items-center gap-1.5">
+              <Sliders className="h-3.5 w-3.5 text-slate-400" />
+              Timeout d'inactivité (minutes)
+            </label>
+            <input
+              type="number"
+              min={1} max={30}
+              value={settings.inactivityTimeoutMin}
+              onChange={(e) => update('inactivityTimeoutMin', parseInt(e.target.value))}
+              className="input-base w-24 mt-1"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Save */}
+      <div className="flex items-center justify-end gap-3">
+        <span className="text-xs text-slate-500" aria-live="polite">
+          {saved ? 'Modifications enregistrées' : ''}
+        </span>
+        <button onClick={handleSave} disabled={saving} className="btn-primary">
+          {saving
+            ? <Spinner size="sm" className="text-white" />
+            : <><Save className="h-4 w-4" /> Enregistrer les modifications</>
+          }
+        </button>
+      </div>
+    </div>
+  );
+}
+
+### src\admin\pages\TicketsPage.tsx
+import { useState, useEffect, useCallback } from 'react';
+import { Search, Ticket } from 'lucide-react';
+import PageHeader from '../components/PageHeader';
+import Badge from '@/shared/components/Badge';
+import Pagination from '@/shared/components/Pagination';
+import Spinner from '@/shared/components/Spinner';
+import EmptyState from '@/shared/components/EmptyState';
+import { adminApi } from '@/lib/api-admin';
+import { useAsync } from '@/lib/hooks/useAsync';
+import { usePagination } from '@/lib/hooks/usePagination';
+import {
+  ticketPriorityColor, ticketStatusColor, ticketStatusLabel,
+  ticketCategoryLabel, formatRelative,
+} from '@/lib/utils';
+import type { TicketFilters, Ticket as TicketType } from '@/types/ticket';
+import toast from 'react-hot-toast';
+
+const INIT_FILTERS: TicketFilters = { search: '', status: 'ALL', priority: 'ALL', category: 'ALL' };
+
+export default function TicketsPage() {
+  const [filters, setFilters] = useState<TicketFilters>(INIT_FILTERS);
+  const { page, limit, total, totalPages, setTotal, next, prev, goTo, reset } = usePagination(25);
+  const { data, loading, run } = useAsync<{ items: TicketType[]; total: number }>();
+  const updateStatus = useAsync<TicketType>();
+
+  const load = useCallback(() => {
+    run(adminApi.listTickets(filters, page, limit)).then((res) => {
+      if (res) setTotal(res.total);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters, page, limit]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const updateFilter = <K extends keyof TicketFilters>(key: K, val: TicketFilters[K]) => {
+    setFilters((f) => ({ ...f, [key]: val }));
+    reset();
+  };
+
+  const handleStatusChange = async (id: string, status: TicketType['status']) => {
+    const res = await updateStatus.run(adminApi.updateTicketStatus(id, status));
+    if (res !== null) {
+      toast.success('Statut mis à jour');
+      load();
+    }
+  };
+
+  const tickets = data?.items ?? [];
+
+  return (
+    <div className="p-6 space-y-5 w-full">
+      <PageHeader title="Tickets CRM" subtitle={`${total} ticket${total !== 1 ? 's' : ''}`} />
+
+      {/* Filters */}
+      <div className="card p-4 flex flex-wrap gap-3">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <input
+            type="search"
+            value={filters.search}
+            onChange={(e) => updateFilter('search', e.target.value)}
+            placeholder="Rechercher par sujet, assuré…"
+            className="input-base pl-9"
+          />
+        </div>
+        <select value={filters.status} onChange={(e) => updateFilter('status', e.target.value as TicketFilters['status'])} className="input-base w-auto" aria-label="Statut">
+          <option value="ALL">Tous les statuts</option>
+          <option value="NOUVEAU">Nouveau</option>
+          <option value="EN_COURS">En cours</option>
+          <option value="EN_ATTENTE_VALIDATION">En attente</option>
+          <option value="RESOLU">Résolu</option>
+          <option value="FERME">Fermé</option>
+        </select>
+        <select value={filters.priority} onChange={(e) => updateFilter('priority', e.target.value as TicketFilters['priority'])} className="input-base w-auto" aria-label="Priorité">
+          <option value="ALL">Toutes priorités</option>
+          <option value="URGENT">Urgent</option>
+          <option value="HIGH">Haute</option>
+          <option value="MEDIUM">Moyenne</option>
+          <option value="LOW">Faible</option>
+        </select>
+        <select value={filters.category} onChange={(e) => updateFilter('category', e.target.value as TicketFilters['category'])} className="input-base w-auto" aria-label="Catégorie">
+          <option value="ALL">Toutes catégories</option>
+          <option value="RECLAMATION">Réclamation</option>
+          <option value="INFORMATION">Information</option>
+          <option value="ELIGIBILITE">Éligibilité</option>
+          <option value="TECHNIQUE">Technique</option>
+        </select>
+      </div>
+
+      {/* Table */}
+      <div className="card overflow-hidden">
+        {loading ? (
+          <div className="flex items-center justify-center py-16"><Spinner size="lg" /></div>
+        ) : tickets.length > 0 ? (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm" aria-label="Tickets">
+                <thead>
+                  <tr className="border-b border-surface-border">
+                    {['Référence', 'Assuré', 'Sujet', 'Catégorie', 'Priorité', 'Statut', 'Date', 'Action'].map((h) => (
+                      <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-surface-border">
+                  {tickets.map((t) => (
+                    <tr key={t.id} className="hover:bg-surface-raised transition-colors">
+                      <td className="px-4 py-3 font-mono text-xs text-navy-600 font-medium">{t.crmId ?? t.id.slice(0, 8)}</td>
+                      <td className="px-4 py-3">
+                        <p className="font-medium text-slate-800 text-xs">{t.assureNomComplet}</p>
+                        <p className="text-2xs text-slate-400 font-mono">{t.assureCin}</p>
+                      </td>
+                      <td className="px-4 py-3 max-w-[200px]">
+                        <p className="text-slate-700 text-xs truncate" title={t.subject}>{t.subject}</p>
+                      </td>
+                      <td className="px-4 py-3"><span className="text-xs text-slate-600">{ticketCategoryLabel(t.category)}</span></td>
+                      <td className="px-4 py-3"><Badge className={ticketPriorityColor(t.priority)}>{t.priority}</Badge></td>
+                      <td className="px-4 py-3"><Badge className={ticketStatusColor(t.status)} dot>{ticketStatusLabel(t.status)}</Badge></td>
+                      <td className="px-4 py-3 text-xs text-slate-400 whitespace-nowrap">{formatRelative(t.createdAt)}</td>
+                      <td className="px-4 py-3">
+                        <select
+                          value={t.status}
+                          onChange={(e) => handleStatusChange(t.id, e.target.value as TicketType['status'])}
+                          className="text-xs border border-surface-border rounded-lg px-2 py-1.5 bg-white text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#d62121]"
+                          aria-label={`Changer statut du ticket ${t.crmId}`}
+                        >
+                          <option value="NOUVEAU">Nouveau</option>
+                          <option value="EN_COURS">En cours</option>
+                          <option value="EN_ATTENTE_VALIDATION">En attente</option>
+                          <option value="RESOLU">Résolu</option>
+                          <option value="FERME">Fermé</option>
+                        </select>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="px-4 py-3 border-t border-surface-border flex items-center justify-between">
+              <p className="text-xs text-slate-500">{(page - 1) * limit + 1}–{Math.min(page * limit, total)} sur {total}</p>
+              <Pagination page={page} totalPages={totalPages} onNext={next} onPrev={prev} onGoTo={goTo} />
+            </div>
+          </>
+        ) : (
+          <EmptyState icon={Ticket} title="Aucun ticket" description="Aucun ticket ne correspond à vos filtres." />
+        )}
+      </div>
+    </div>
+  );
+}
+
+### src\admin\pages\UsersPage.tsx
+import { useEffect, useCallback } from 'react';
+import { Users, UserX, CheckCircle, XCircle } from 'lucide-react';
+import PageHeader from '../components/PageHeader';
+import Spinner from '@/shared/components/Spinner';
+import Badge from '@/shared/components/Badge';
+import EmptyState from '@/shared/components/EmptyState';
+import { adminApi } from '@/lib/api-admin';
+import { useAsync } from '@/lib/hooks/useAsync';
+import { formatRelative, cn } from '@/lib/utils';
+import type { AdminUser, UserRole } from '@/types/admin';
+import toast from 'react-hot-toast';
+
+const roleColors: Record<UserRole, string> = {
+  AGENT:       'bg-blue-50 text-blue-700 border-blue-200',
+  SUPERVISEUR: 'bg-purple-50 text-purple-700 border-purple-200',
+  ADMIN:       'bg-red-50 text-red-700 border-red-200',
+};
+
+export default function UsersPage() {
+  const usersAsync  = useAsync<AdminUser[]>();
+
+  const load = useCallback(() => {
+    usersAsync.run(adminApi.listUsers());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const handleDeactivate = async (user: AdminUser) => {
+    try {
+      await adminApi.deactivateUser(user.id);
+      toast.success(`${user.prenom} ${user.nom} désactivé`);
+      load();
+    } catch {
+      toast.error('Erreur lors de la désactivation');
+    }
+  };
+
+  const users = usersAsync.data ?? [];
+
+  return (
+    <div className="w-full p-6 space-y-5">
+      <PageHeader
+        title="Utilisateurs"
+        subtitle="Gestion des accès au tableau de bord admin"
+      />
+
+      <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        La création de comptes est suspendue : le backend exige un code TOTP à la connexion, mais ne fournit pas le secret ni le parcours d’activation au nouvel utilisateur.
+      </p>
+
+      <div className="card overflow-hidden">
+        {usersAsync.loading ? (
+          <div className="flex items-center justify-center py-12"><Spinner size="lg" /></div>
+        ) : usersAsync.error ? (
+          <p role="alert" className="p-5 text-sm text-red-600">{usersAsync.error}</p>
+        ) : users.length > 0 ? (
+          <ul className="divide-y divide-surface-border" aria-label="Utilisateurs">
+            {users.map((u) => (
+              <li key={u.id} className="flex items-center gap-4 px-5 py-4 hover:bg-surface-raised transition-colors">
+                <div className="h-9 w-9 rounded-full bg-navy-100 flex items-center justify-center flex-shrink-0">
+                  <span className="text-navy-600 text-sm font-semibold">{u.prenom[0]}{u.nom[0]}</span>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-slate-800">{u.prenom} {u.nom}</p>
+                  <p className="text-xs text-slate-400">{u.email}</p>
+                </div>
+                <Badge className={cn('border', roleColors[u.role])}>{u.role}</Badge>
+                <div className="flex items-center gap-1.5 text-xs">
+                  {u.active
+                    ? <><CheckCircle className="h-3.5 w-3.5 text-sage-500" /><span className="text-sage-600">Actif</span></>
+                    : <><XCircle className="h-3.5 w-3.5 text-slate-400" /><span className="text-slate-400">Inactif</span></>
+                  }
+                </div>
+                <p className="text-xs text-slate-400 whitespace-nowrap">
+                  {u.lastLoginAt ? formatRelative(u.lastLoginAt) : 'Jamais connecté'}
+                </p>
+                {u.active && (
+                  <button
+                    onClick={() => handleDeactivate(u)}
+                    className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors"
+                    aria-label={`Désactiver ${u.prenom} ${u.nom}`}
+                    title="Désactiver"
+                  >
+                    <UserX className="h-4 w-4" />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState icon={Users} title="Aucun utilisateur" description="Aucun compte agent ARS n’est enregistré." />
+        )}
+      </div>
+
+    </div>
+  );
+}
+
+### src\admin\components\ConversationTable.tsx
+import { useNavigate } from 'react-router-dom';
+import { MessageSquare, Phone, ExternalLink } from 'lucide-react';
+import Badge from '@/shared/components/Badge';
+import SentimentBadge from './SentimentBadge';
+import { formatRelative, statusBadgeColor, statusLabel, channelLabel } from '@/lib/utils';
+import type { ConversationListItem } from '@/types/conversation';
+
+interface ConversationTableProps {
+  items: ConversationListItem[];
+}
+
+export default function ConversationTable({ items }: ConversationTableProps) {
+  const navigate = useNavigate();
+
+  if (items.length === 0) return null;
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm" aria-label="Liste des conversations">
+        <thead>
+          <tr className="border-b border-white/50">
+            {['Canal', 'Assuré', 'Statut', 'Sentiment', 'Durée', 'Date', ''].map((h) => (
+              <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-white/40">
+          {items.map((conv) => (
+            <tr
+              key={conv.id}
+              className="group border-l-2 border-l-transparent hover:border-l-[#d62121] hover:bg-white/50 transition-all duration-150 cursor-pointer"
+              onClick={() => navigate(`/admin/conversations/${conv.id}`)}
+            >
+              <td className="px-4 py-3">
+                <span className="flex items-center gap-1.5 text-slate-600">
+                  {conv.channel === 'CHAT_WEB'
+                    ? <MessageSquare className="h-3.5 w-3.5 text-[#b51a1a]/60" />
+                    : <Phone className="h-3.5 w-3.5 text-[#b51a1a]/60" />
+                  }
+                  <span className="text-xs">{channelLabel(conv.channel)}</span>
+                </span>
+              </td>
+              <td className="px-4 py-3">
+                <p className="font-medium text-slate-800">{conv.assureNom ?? '—'}</p>
+                <p className="text-2xs text-slate-400 font-mono">{conv.assureCin ?? 'Non identifié'}</p>
+              </td>
+              <td className="px-4 py-3">
+                <Badge className={statusBadgeColor(conv.status)} dot>
+                  {statusLabel(conv.status)}
+                </Badge>
+              </td>
+              <td className="px-4 py-3">
+                <SentimentBadge label={conv.sentimentLabel} />
+              </td>
+              <td className="px-4 py-3 text-slate-500 text-xs whitespace-nowrap">
+                {Math.floor(conv.durationSeconds / 60)}m {conv.durationSeconds % 60}s
+              </td>
+              <td className="px-4 py-3 text-slate-400 text-xs whitespace-nowrap">
+                {formatRelative(conv.startedAt)}
+              </td>
+              <td className="px-4 py-3">
+                <ExternalLink className="h-3.5 w-3.5 text-slate-300 group-hover:text-[#d62121] transition-colors" />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+### src\admin\components\KPICard.tsx
+import { type LucideIcon, TrendingUp, TrendingDown, Minus } from 'lucide-react';
+import { cn } from '@/lib/utils';
+
+interface KPICardProps {
+  title: string;
+  value: string;
+  icon: LucideIcon;
+  iconColor?: string;
+  trend?: number;       // percent change (+/-)
+  subtitle?: string;
+}
+
+export default function KPICard({ title, value, icon: Icon, iconColor = 'text-navy-600', trend, subtitle }: KPICardProps) {
+  const TrendIcon = trend === undefined ? null : trend > 0 ? TrendingUp : trend < 0 ? TrendingDown : Minus;
+  const trendColor = trend === undefined ? '' : trend > 0 ? 'text-sage-600' : trend < 0 ? 'text-red-600' : 'text-slate-500';
+
+  return (
+    <div className="card p-5 group hover:shadow-glass-lg hover:-translate-y-0.5 transition-all duration-300">
+      <div className="flex items-start justify-between gap-2 mb-4">
+        <div
+          className={cn(
+            'h-10 w-10 rounded-xl bg-white/70 backdrop-blur-md border border-white/70 flex items-center justify-center',
+            'shadow-[0_0_20px_-6px_currentColor]',
+            iconColor,
+          )}
+        >
+          <Icon className={cn('h-4.5 w-4.5', iconColor)} />
+        </div>
+        {TrendIcon && trend !== undefined && (
+          <span className={cn('flex items-center gap-0.5 text-xs font-medium', trendColor)}>
+            <TrendIcon className="h-3.5 w-3.5" />
+            {Math.abs(trend).toFixed(1)}%
+          </span>
+        )}
+      </div>
+      <p className="text-2xl font-bold text-slate-900 leading-tight tracking-tight">{value}</p>
+      <p className="text-xs text-slate-500 mt-0.5">{title}</p>
+      {subtitle && <p className="text-2xs text-slate-400 mt-0.5">{subtitle}</p>}
+    </div>
+  );
+}
+
+### src\admin\components\PageHeader.tsx
+interface PageHeaderProps {
+  title: string;
+  subtitle?: string;
+  action?: React.ReactNode;
+}
+
+export default function PageHeader({ title, subtitle, action }: PageHeaderProps) {
+  return (
+    <div className="flex items-start justify-between gap-4 px-6 pt-6 pb-4">
+      <div>
+        <h1 className="text-xl font-semibold text-slate-900">{title}</h1>
+        {subtitle && <p className="text-sm text-slate-500 mt-0.5">{subtitle}</p>}
+      </div>
+      {action && <div className="flex-shrink-0">{action}</div>}
+    </div>
+  );
+}
+
+### src\admin\components\SentimentBadge.tsx
+import Badge from '@/shared/components/Badge';
+import { sentimentBgColor } from '@/lib/utils';
+import type { SentimentLabel } from '@/types/conversation';
+
+const labelMap: Record<SentimentLabel, string> = {
+  SATISFAIT:   'Satisfait',
+  NEUTRE:      'Neutre',
+  INSATISFAIT: 'Insatisfait',
+};
+
+export default function SentimentBadge({ label }: { label: SentimentLabel }) {
+  return (
+    <Badge className={sentimentBgColor(label)} dot>
+      {labelMap[label]}
+    </Badge>
+  );
+}
+
+### src\admin\components\Charts\SentimentTrend.tsx
+import {
+  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, ResponsiveContainer,
+} from 'recharts';
+import { format, parseISO } from 'date-fns';
+import { fr } from 'date-fns/locale';
+import type { SentimentDataPoint } from '@/types/admin';
+
+interface SentimentTrendProps {
+  data: SentimentDataPoint[];
+}
+
+export default function SentimentTrend({ data }: SentimentTrendProps) {
+  const formatted = data.map((d) => ({
+    ...d,
+    label: format(parseISO(d.date), 'dd MMM', { locale: fr }),
+    pct: Math.round(((d.avg + 1) / 2) * 100),
+  }));
+
+  return (
+    <ResponsiveContainer width="100%" height={180}>
+      <LineChart data={formatted} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke="#e8e2df" />
+        <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+        <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} unit="%" />
+        <ReferenceLine y={50} stroke="#e2e8f0" strokeDasharray="4 2" />
+        <Tooltip
+          formatter={(v: number) => [`${v}%`, 'Satisfaction']}
+          contentStyle={{
+            background: 'rgba(255,255,255,0.85)',
+            backdropFilter: 'blur(12px)',
+            border: '1px solid rgba(255,255,255,0.7)',
+            borderRadius: 14,
+            fontSize: 12,
+            boxShadow: '0 8px 32px -8px rgb(15 18 24 / 0.15)',
+          }}
+        />
+        <Line
+          type="monotone"
+          dataKey="pct"
+          stroke="#d62121"
+          strokeWidth={2.5}
+          dot={{ r: 3, fill: '#d62121', strokeWidth: 0 }}
+          activeDot={{ r: 5 }}
+        />
+      </LineChart>
+    </ResponsiveContainer>
+  );
+}
+
+### src\admin\components\Charts\VolumeChart.tsx
+import {
+  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
+} from 'recharts';
+import type { VolumeDataPoint } from '@/types/admin';
+
+interface VolumeChartProps {
+  data: VolumeDataPoint[];
+}
+
+export default function VolumeChart({ data }: VolumeChartProps) {
+  return (
+    <ResponsiveContainer width="100%" height={220}>
+      <AreaChart data={data} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
+        <defs>
+          <linearGradient id="colorTotal" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="5%"  stopColor="#d62121" stopOpacity={0.22} />
+            <stop offset="95%" stopColor="#d62121" stopOpacity={0}    />
+          </linearGradient>
+          <linearGradient id="colorResolved" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="5%"  stopColor="#3e7e3b" stopOpacity={0.18} />
+            <stop offset="95%" stopColor="#3e7e3b" stopOpacity={0}    />
+          </linearGradient>
+        </defs>
+        <CartesianGrid strokeDasharray="3 3" stroke="#e8e2df" />
+        <XAxis dataKey="hour" tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+        <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+        <Tooltip
+          contentStyle={{
+            background: 'rgba(255,255,255,0.85)',
+            backdropFilter: 'blur(12px)',
+            border: '1px solid rgba(255,255,255,0.7)',
+            borderRadius: 14,
+            fontSize: 12,
+            boxShadow: '0 8px 32px -8px rgb(15 18 24 / 0.15)',
+          }}
+          cursor={{ stroke: '#d6212140' }}
+        />
+        <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
+        <Area type="monotone" dataKey="total"    name="Total"    stroke="#d62121" fill="url(#colorTotal)"    strokeWidth={2.5} dot={false} />
+        <Area type="monotone" dataKey="resolved" name="Résolues" stroke="#3e7e3b" fill="url(#colorResolved)" strokeWidth={2.5} dot={false} />
+      </AreaChart>
+    </ResponsiveContainer>
+  );
+}
+
+### src\shared\components\Badge.tsx
+import { cn } from '@/lib/utils';
+
+interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
+  children: React.ReactNode;
+  dot?: boolean;
+}
+
+export default function Badge({ children, className, dot = false, ...props }: BadgeProps) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-xs font-medium whitespace-nowrap backdrop-blur-sm',
+        className
+      )}
+      {...props}
+    >
+      {dot ? <span className="h-2 w-2 rounded-full bg-current" aria-hidden="true" /> : null}
+      {children}
+    </span>
+  );
+}
+
+### src\shared\components\EmptyState.tsx
+import { type LucideIcon } from 'lucide-react';
+import { cn } from '@/lib/utils';
+
+interface EmptyStateProps {
+  icon: LucideIcon;
+  title: string;
+  description: string;
+  action?: React.ReactNode;
+  className?: string;
+}
+
+export default function EmptyState({ icon: Icon, title, description, action, className }: EmptyStateProps) {
+  return (
+    <div className={cn('flex flex-col items-center justify-center py-16 px-4 text-center', className)}>
+      <div className="h-14 w-14 rounded-2xl bg-white/60 backdrop-blur-md border border-white/60 shadow-glass-sm flex items-center justify-center mb-4">
+        <Icon className="h-6 w-6 text-[#b51a1a]/60" />
+      </div>
+      <h3 className="text-sm font-semibold text-slate-800 mb-1">{title}</h3>
+      <p className="text-sm text-slate-500 max-w-xs text-balance mb-4">{description}</p>
+      {action}
+    </div>
+  );
+}
+
+### src\shared\components\ErrorBoundary.tsx
+import { Component, type ReactNode } from 'react';
+
+interface Props {
+  children: ReactNode;
+}
+
+interface State {
+  failed: boolean;
+}
+
+export default class ErrorBoundary extends Component<Props, State> {
+  state: State = { failed: false };
+
+  static getDerivedStateFromError(): State {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: Error): void {
+    if (typeof globalThis.reportError === 'function') globalThis.reportError(error);
+  }
+
+  render(): ReactNode {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div role="alert" className="min-h-screen flex items-center justify-center bg-[#f7f4f2] p-8">
+        <div className="max-w-sm text-center">
+          <h1 className="text-xl font-semibold text-slate-900 mb-2">Une erreur est survenue</h1>
+          <p className="text-sm text-slate-500 mb-6">
+            L&apos;application a rencontré un problème inattendu. Rechargez la page pour continuer.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="rounded-lg bg-[#d62121] px-4 py-2 text-sm font-medium text-white hover:bg-[#a91717] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 focus-visible:ring-offset-2"
+          >
+            Recharger la page
+          </button>
+        </div>
+      </div>
+    );
+  }
+}
+
+### src\shared\components\Modal.tsx
+import { useEffect, useRef } from 'react';
+import { X } from 'lucide-react';
+import { cn } from '@/lib/utils';
+
+interface ModalProps {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: React.ReactNode;
+  size?: 'sm' | 'md' | 'lg' | 'xl';
+}
+
+const sizeMap = {
+  sm: 'max-w-sm',
+  md: 'max-w-md',
+  lg: 'max-w-2xl',
+  xl: 'max-w-4xl',
+};
+
+export default function Modal({ open, onClose, title, children, size = 'md' }: ModalProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open) {
+      dialog.showModal();
+    } else {
+      dialog.close();
+    }
+  }, [open]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const handleClose = () => onClose();
+    dialog.addEventListener('close', handleClose);
+    return () => dialog.removeEventListener('close', handleClose);
+  }, [onClose]);
+
+  // Close on backdrop click
+  const handleBackdropClick = (e: React.MouseEvent<HTMLDialogElement>) => {
+    const rect = dialogRef.current?.getBoundingClientRect();
+    if (rect && (
+      e.clientX < rect.left || e.clientX > rect.right ||
+      e.clientY < rect.top  || e.clientY > rect.bottom
+    )) {
+      onClose();
+    }
+  };
+
+  return (
+    <dialog
+      ref={dialogRef}
+      onClick={handleBackdropClick}
+      className={cn(
+        'w-full rounded-3xl border border-white/60 shadow-glass-lg',
+        'bg-white/80 backdrop-blur-2xl',
+        'p-0 backdrop:bg-ink-950/50 backdrop:backdrop-blur-sm',
+        'open:animate-fade-in',
+        sizeMap[size],
+      )}
+    >
+      <div className="flex items-center justify-between px-6 py-4 border-b border-white/50">
+        <h2 className="text-base font-semibold text-slate-800">{title}</h2>
+        <button
+          onClick={onClose}
+          className="p-1.5 rounded-lg hover:bg-white/60 text-slate-400 hover:text-slate-600 transition-colors"
+          aria-label="Fermer"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      <div className="p-6">{children}</div>
+    </dialog>
+  );
+}
+
+### src\shared\components\Pagination.tsx
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { cn } from '@/lib/utils';
+
+interface PaginationProps {
+  page: number;
+  totalPages: number;
+  onNext: () => void;
+  onPrev: () => void;
+  onGoTo: (p: number) => void;
+  className?: string;
+}
+
+export default function Pagination({ page, totalPages, onNext, onPrev, onGoTo, className }: PaginationProps) {
+  if (totalPages <= 1) return null;
+
+  const pages: (number | '…')[] = [];
+  if (totalPages <= 7) {
+    for (let i = 1; i <= totalPages; i++) pages.push(i);
+  } else {
+    pages.push(1);
+    if (page > 3) pages.push('…');
+    for (let i = Math.max(2, page - 1); i <= Math.min(totalPages - 1, page + 1); i++) pages.push(i);
+    if (page < totalPages - 2) pages.push('…');
+    pages.push(totalPages);
+  }
+
+  return (
+    <nav aria-label="Pagination" className={cn('flex items-center gap-1', className)}>
+      <button
+        onClick={onPrev}
+        disabled={page === 1}
+        className="p-2 rounded-lg hover:bg-white/60 disabled:opacity-40 disabled:cursor-not-allowed text-slate-600 transition-colors"
+        aria-label="Page précédente"
+      >
+        <ChevronLeft className="h-4 w-4" />
+      </button>
+
+      {pages.map((p, i) =>
+        p === '…' ? (
+          <span key={`ellipsis-${i}`} className="px-2 text-slate-400 text-sm select-none">…</span>
+        ) : (
+          <button
+            key={p}
+            onClick={() => onGoTo(p)}
+            aria-current={p === page ? 'page' : undefined}
+            className={cn(
+              'h-8 w-8 rounded-lg text-sm font-medium transition-all duration-150',
+              p === page
+                ? 'bg-gradient-to-br from-[#e5504f] via-[#d62121] to-[#a91717] text-white shadow-glow-red'
+                : 'hover:bg-white/60 text-slate-600',
+            )}
+          >
+            {p}
+          </button>
+        )
+      )}
+
+      <button
+        onClick={onNext}
+        disabled={page === totalPages}
+        className="p-2 rounded-lg hover:bg-white/60 disabled:opacity-40 disabled:cursor-not-allowed text-slate-600 transition-colors"
+        aria-label="Page suivante"
+      >
+        <ChevronRight className="h-4 w-4" />
+      </button>
+    </nav>
+  );
+}
+
+### src\shared\components\Spinner.tsx
+import { cn } from '@/lib/utils';
+
+interface SpinnerProps {
+  size?: 'sm' | 'md' | 'lg';
+  className?: string;
+}
+
+const sizeMap = { sm: 'h-4 w-4', md: 'h-6 w-6', lg: 'h-8 w-8' };
+
+export default function Spinner({ size = 'md', className }: SpinnerProps) {
+  return (
+    <svg
+      className={cn('animate-spin text-navy-600', sizeMap[size], className)}
+      xmlns="http://www.w3.org/2000/svg"
+      fill="none"
+      viewBox="0 0 24 24"
+      aria-label="Chargement…"
+      role="status"
+    >
+      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+      <path
+        className="opacity-75"
+        fill="currentColor"
+        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
+      />
+    </svg>
+  );
+}
+

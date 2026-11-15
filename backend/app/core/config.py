@@ -4,7 +4,7 @@ import json
 from functools import lru_cache
 from typing import Literal, Self
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _DEFAULT_ORIGINS = ["http://localhost:3000"]
@@ -88,7 +88,7 @@ class Settings(BaseSettings):
     LLM_MAX_TOKENS: int = Field(default=1024, ge=64, le=8192)
     LLM_TIMEOUT_SECONDS: float = Field(default=20.0, gt=0, le=120)
     LLM_MAX_RETRIES: int = Field(default=2, ge=0, le=5)  # SDK-level (429/5xx/network)
-    LLM_REPLY_MAX_TOKENS: int = Field(default=400, ge=64, le=2048)  # short voice replies
+    LLM_REPLY_MAX_TOKENS: int = Field(default=700, ge=64, le=2048)
     LLM_MAX_TOOL_ROUNDS: int = Field(default=4, ge=1, le=8)
     CONVERSATION_MAX_USER_TURNS: int = Field(default=40, ge=5, le=200)
     CONVERSATION_MAX_INPUT_CHARS: int = Field(default=1000, ge=100, le=4000)
@@ -103,8 +103,24 @@ class Settings(BaseSettings):
     ELEVENLABS_OUTPUT_FORMAT: Literal[
         "mp3_44100_128", "pcm_16000", "pcm_22050", "pcm_24000", "ulaw_8000"
     ] = "mp3_44100_128"
-    TTS_STABILITY: float = Field(default=0.5, ge=0.0, le=1.0)
-    TTS_SIMILARITY_BOOST: float = Field(default=0.8, ge=0.0, le=1.0)
+    ELEVENLABS_STABILITY: float = Field(
+        default=0.5,
+        ge=0.0,
+        le=1.0,
+        validation_alias=AliasChoices("ELEVENLABS_STABILITY", "TTS_STABILITY"),
+    )
+    ELEVENLABS_SIMILARITY: float = Field(
+        default=1.0,
+        ge=0.0,
+        le=1.0,
+        validation_alias=AliasChoices(
+            "ELEVENLABS_SIMILARITY", "TTS_SIMILARITY_BOOST"
+        ),
+    )
+    ELEVENLABS_PRONUNCIATION_DICT_ID: str = ""
+    ELEVENLABS_PRONUNCIATION_DICT_VERSION: str = ""
+    TTS_CHUNK_PACK_CHARS: int = Field(default=0, ge=0, le=5000)
+    TTS_CONTEXT_STITCHING: bool = False
     TTS_STYLE: float = Field(default=0.0, ge=0.0, le=1.0)
     TTS_USE_SPEAKER_BOOST: bool = True
     TTS_TIMEOUT_SECONDS: float = Field(default=20.0, ge=2.0, le=120.0)
@@ -194,6 +210,17 @@ class Settings(BaseSettings):
     def _check_rag_weights(self) -> Self:
         if abs(self.RAG_DENSE_WEIGHT + self.RAG_LEXICAL_WEIGHT - 1.0) > 1e-6:
             raise ValueError("RAG_DENSE_WEIGHT + RAG_LEXICAL_WEIGHT doit valoir 1.0")
+        return self
+
+    @model_validator(mode="after")
+    def _check_pronunciation_dictionary_locator(self) -> Self:
+        if bool(self.ELEVENLABS_PRONUNCIATION_DICT_ID) != bool(
+            self.ELEVENLABS_PRONUNCIATION_DICT_VERSION
+        ):
+            raise ValueError(
+                "ELEVENLABS_PRONUNCIATION_DICT_ID et "
+                "ELEVENLABS_PRONUNCIATION_DICT_VERSION doivent être définis ensemble"
+            )
         return self
 
     @model_validator(mode="after")

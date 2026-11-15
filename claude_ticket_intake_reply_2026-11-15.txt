@@ -1,0 +1,171 @@
+CLAUDE HANDOFF — AGENT TICKET INTAKE
+Date: 2026-11-15
+
+This note answers the open questions using the project cahier des charges,
+the user's decisions, and the current repository. It distinguishes confirmed
+requirements from items not specified yet. No application code was changed for
+this handoff.
+
+FILES TO REVIEW
+
+- ticket_dump.txt
+  Generated from the current backend. It includes the ticket tool, orchestrator,
+  ticket/conversation models and repositories, admin ticket route, CRM client,
+  legacy DigiHealth client, voice/chat entry points, relevant tests, and the
+  initial schema migration. No .env file or credentials were included.
+- darija-chat-review.txt
+  Existing redacted demo transcript and notes.
+- md\Cahier_des_Charges_Applicatif_Agent_IA_ARS_Tunisie.docx
+  Project cahier des charges.
+- md\Demande_Informations_Client_Specifications_Techniques_ARS_Tunisie.docx
+  Client information request; its CRM/API fields are requests for ARS to fill
+  in, not a supplied API contract.
+
+1. REQUIREMENTS FROM THE CAHIER DES CHARGES
+
+The cahier des charges says:
+- The voice agent handles incoming VoIP calls in Tunisian Derja with low
+  latency (section 3.1.1).
+- The web chat has the same core functions and can accept supporting documents;
+  photos and PDFs are explicitly mentioned (section 3.1.2).
+- Complaint intake should collect structured information and create a CRM
+  ticket with metadata such as category and priority (section 3.2).
+- The flow covers identity information and a complaint/ticket, but the cahier
+  does not specify the final detailed ticket-field list.
+- The companion technical questionnaire asks ARS to provide the CRM solution,
+  create-ticket API, authentication, required fields and test environment. It
+  does not contain a completed API contract.
+
+2. USER'S TICKET-FIELD AND DESTINATION DECISIONS
+
+- Required caller fields for the demo: full name and CIN.
+- CIN is an eight-digit Tunisian CIN.
+- Add an optional bordereau number/reference. The user's wording indicates a
+  caller-provided bordereau number; whether this means a reference number or a
+  count has not been separately clarified. Keep it optional/open until ARS
+  confirms the exact semantics.
+- Capture other information callers provide in an extensible/open intake field
+  until ARS supplies the final schema. Do not invent extra mandatory fields.
+- Phone number is optional in the current tool, but the user has not designated
+  it as a required field.
+- Save progressively during the call, as information arrives, so a dropped
+  call does not lose the collected ticket. The phone-call flow is important;
+  chat uses the same intake and may later support multiple attachments.
+- For the demo, save to the agent application's local database and show it on
+  the admin Tickets page. GED is a later destination, not a prerequisite for
+  the local demo. The GED API is not ready yet; the user owns that app and will
+  provide its API/code when available.
+- The user has not requested email notifications.
+- Chat file upload is desired, but allowed formats beyond photos/PDF, file-size
+  and file-count limits, and storage/retention rules have not been confirmed.
+
+3. CURRENT AGENT CODE FACTS
+
+Current ticket flow:
+- The shared orchestrator is used by chat and voice. The prompt says to collect
+  name, CIN and reason, read back name/CIN, wait for a later confirmation turn,
+  then submit.
+- prepare_ticket currently requires name, CIN, category, priority, subject and
+  description. Phone is optional. There is no bordereau field or free-form
+  extra-fields map.
+- Name validation requires at least two words and five characters; whitespace
+  is collapsed.
+- CIN cleaning removes spaces, dots and hyphens, translates Arabic-Indic digits
+  to ASCII, then requires eight digits. Written-out spoken numbers are not
+  converted to digits.
+- A prepared ticket draft is stored in the orchestrator's Redis session. It is
+  not written to the local tickets table on each turn.
+- submit_ticket calls CRMClient.create_ticket. It does not call
+  TicketRepository.create.
+- The confirmation gate checks that a later user turn occurred; the prompt
+  instructs the model to require explicit confirmation, but the code does not
+  independently verify that the later message was an affirmative confirmation.
+- After successful submission, ticket_id is put in the Redis session. The
+  conversation turn persistence stores messages and sentiment, but does not
+  update Conversation.ticket_id or create a local Ticket row.
+- A successful ticket_id prevents another submission in the same live session.
+  CRMClient retries CRMError up to three times and has no idempotency key, so a
+  remote create followed by a lost response could still create duplicates.
+- On a CRM error, the tool reports CRM unavailable and the orchestrator can
+  escalate. The draft is not cleared in that error path.
+
+Persistence and external destination:
+- The local Ticket model, repository and admin GET/PATCH route exist.
+- The local Ticket model currently requires CIN, full name, category, priority,
+  subject and description; phone and bordereau are not columns.
+- The ticket tool uses CRMClient. If CRM_API_KEY is unset, get_crm_client()
+  chooses CRMMockClient, which returns a generated TKT reference but does not
+  persist a local Ticket row. If configured, CRMClient posts to /tickets and
+  retries CRM errors.
+- DigiHealth code still exists in this repository, but the current ticket tool
+  submits through CRMClient, not DigiHealthClient. Do not claim the DigiHealth
+  integration has been removed from this checkout.
+- The user has not provided GED controller/service/DTO code or a GED API
+  contract in this workspace. The previously pasted GED schema is a proposal,
+  not an implemented endpoint.
+
+Data handling / current gaps:
+- The agent_tools logger records tool name and conversation ID, not tool input.
+- CRMClient logs a truncated response body on HTTP errors; that body is not
+  explicitly redacted, so do not claim all ticket/CIN logging is masked.
+- Ticket CIN is stored as plain text in the current Ticket model/schema.
+- There is no deterministic cancel/reset-ticket tool in the current tool list.
+- The chat/voice conversation is saved locally, but the ticket draft itself is
+  not durably saved locally as it is collected.
+- The current backend routers have no general chat document-upload endpoint.
+  The only matched upload route is STT audio upload.
+
+4. AVAILABLE DEMO TRANSCRIPT
+
+darija-chat-review.txt is the available redacted demo transcript. It is only
+partial; it is not an end-to-end ticket-creation transcript:
+
+12:05
+User: 3aslema
+Assistant: Aaslema! Ana el assistante virtuelle mta3 A R S. Kifeh nnajem n3awnek lyoum?
+
+12:05
+User: n7eb tawdhi7 3ala remboursmeent
+Assistant (intended): Behi. Ma 3andich el dossier mte3ek, ama nnajem n3awnek. Chnowa bidhabt el mochkla fel remboursement: ta3til, refus wala bulletin de soin mou3ayen?
+
+12:06
+User: refus
+Assistant: Mat3andich ma3louma mouthbta 3la sbeb el refus. Nnajem nsajjel reclamation w conseiller yetab3ek. Theb? Ken behi, a3tini ismek el kemel.
+
+12:06
+User: [CUSTOMER NAME REDACTED]
+Assistant: Behi, [CUSTOMER NAME REDACTED]. Tnajem tatini numero mta3 el CIN mte3ek, el 8 irqam?
+
+The transcript ends at the CIN request. It contains no CIN, read-back confirmation,
+submit result or ticket reference. Do not invent those turns. A completed
+French-and-Darija transcript still needs to be captured from a demo.
+
+5. ANSWERS TO CLAUDE'S OPEN QUESTIONS
+
+1. Ticket fields:
+   Required: name and CIN. Optional: bordereau number/reference. Other fields
+   should remain extensible until ARS confirms them. Existing category, priority,
+   subject and description requirements are current implementation choices;
+   the cahier only says category/priority metadata generally and the technical
+   questionnaire asks ARS to confirm required fields. Phone is not confirmed
+   as required.
+
+2. Destination:
+   Local agent database and admin Tickets page first. Save on each turn during
+   the call/chat. GED is the later integration target, but its API is not ready.
+   Keep that hand-off behind a replaceable interface/outbox when GED's contract
+   is provided; do not block local ticket creation on GED.
+
+3. Ticket dump and transcript:
+   Attach ticket_dump.txt and darija-chat-review.txt. The former contains the
+   actual current agent-side code; the latter is only a partial, redacted demo.
+   No end-to-end ticket transcript is available yet.
+
+6. SUGGESTED NEXT IMPLEMENTATION BOUNDARY
+
+Start with durable local ticket drafts/updates per captured turn, the admin
+Tickets view, optional bordereau reference and extensible intake data. Keep
+voice and chat on the shared intake path. Preserve the user's explicit
+name/CIN read-back and confirmation. Then add attachment upload for chat after
+the storage/security limits are decided. Keep GED synchronization out of the
+critical path until its endpoint and authentication contract exist.

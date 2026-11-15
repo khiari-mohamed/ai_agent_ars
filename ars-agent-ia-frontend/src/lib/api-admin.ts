@@ -16,6 +16,13 @@ import type {
 } from '@/types/conversation';
 import type { Ticket, TicketFilters } from '@/types/ticket';
 
+export type DarijaScript = 'arabizi' | 'arabic';
+
+export interface AdminSettings {
+  darija_script: DarijaScript;
+  tunisian_normalizer_enabled: boolean;
+}
+
 function getToken(): string {
   const user = useAuthStore.getState().user;
   if (!user) throw new Error('Not authenticated');
@@ -449,4 +456,14 @@ export const adminApi = {
     }>(`/admin/audit?${params}`, getToken());
     return { ...response, items: response.items.map(mapAuditEvent) };
   },
+
+  getSettings: () =>
+    api.get<AdminSettings>('/admin/settings', getToken()),
+
+  setSettings: (settings: AdminSettings) =>
+    api.put<AdminSettings>(
+      '/admin/settings',
+      settings,
+      getToken(),
+    ),
 };

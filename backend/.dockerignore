@@ -13,4 +13,4 @@ htmlcov/
 tests/
 /models/
 /ARS_FINAL/
-/data/
+/data/04_rag_knowledge_base_v3.jsonl

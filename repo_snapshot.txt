@@ -1,0 +1,367 @@
+﻿ARS repo snapshot 2026-11-11T11:24:30
+
+=== GIT ===
+--- status --short --branch ---
+## main...origin/main
+ M .gitignore
+ M ars-agent-ia-frontend/index.html
+ M ars-agent-ia-frontend/package-lock.json
+ M ars-agent-ia-frontend/package.json
+ M ars-agent-ia-frontend/src/App.tsx
+ M ars-agent-ia-frontend/src/admin/AdminLayout.tsx
+ M ars-agent-ia-frontend/src/admin/components/Charts/SentimentTrend.tsx
+ M ars-agent-ia-frontend/src/admin/components/Charts/VolumeChart.tsx
+ M ars-agent-ia-frontend/src/admin/components/ConversationTable.tsx
+ M ars-agent-ia-frontend/src/admin/components/KPICard.tsx
+ M ars-agent-ia-frontend/src/admin/pages/AuditLogsPage.tsx
+ M ars-agent-ia-frontend/src/admin/pages/ConversationDetailPage.tsx
+ M ars-agent-ia-frontend/src/admin/pages/ConversationsPage.tsx
+ M ars-agent-ia-frontend/src/admin/pages/DashboardPage.tsx
+ M ars-agent-ia-frontend/src/admin/pages/KnowledgeBasePage.tsx
+ M ars-agent-ia-frontend/src/admin/pages/LoginPage.tsx
+ M ars-agent-ia-frontend/src/admin/pages/SettingsPage.tsx
+ D ars-agent-ia-frontend/src/admin/pages/SignupPage.tsx
+ M ars-agent-ia-frontend/src/admin/pages/TicketsPage.tsx
+ M ars-agent-ia-frontend/src/admin/pages/UsersPage.tsx
+ M ars-agent-ia-frontend/src/lib/api-admin.ts
+ M ars-agent-ia-frontend/src/lib/api.ts
+ D ars-agent-ia-frontend/src/lib/hooks/useAdminSocket.ts
+ M ars-agent-ia-frontend/src/lib/hooks/useAsync.ts
+ M ars-agent-ia-frontend/src/lib/hooks/useWebSocket.ts
+ M ars-agent-ia-frontend/src/shared/components/Badge.tsx
+ M ars-agent-ia-frontend/src/shared/components/EmptyState.tsx
+ M ars-agent-ia-frontend/src/shared/components/Modal.tsx
+ M ars-agent-ia-frontend/src/shared/components/Pagination.tsx
+ M ars-agent-ia-frontend/src/store/conversationStore.ts
+ M ars-agent-ia-frontend/src/styles/globals.css
+ M ars-agent-ia-frontend/src/tests/unit/MessageBubble.test.tsx
+ M ars-agent-ia-frontend/src/tests/unit/Spinner.test.tsx
+ M ars-agent-ia-frontend/src/types/admin.ts
+ D ars-agent-ia-frontend/src/types/assure.ts
+ M ars-agent-ia-frontend/src/types/conversation.ts
+ M ars-agent-ia-frontend/src/types/ticket.ts
+ M ars-agent-ia-frontend/src/widget/ChatWidget.tsx
+ M ars-agent-ia-frontend/src/widget/WidgetDemoPage.tsx
+ D ars-agent-ia-frontend/src/widget/components/AuthForm.tsx
+ M ars-agent-ia-frontend/src/widget/components/ChatWindow.tsx
+ M ars-agent-ia-frontend/src/widget/components/MessageBubble.tsx
+ M ars-agent-ia-frontend/src/widget/components/MessageInput.tsx
+ M ars-agent-ia-frontend/src/widget/components/SentimentPulse.tsx
+ M ars-agent-ia-frontend/src/widget/components/TypingIndicator.tsx
+ M ars-agent-ia-frontend/tailwind.config.ts
+ M ars-agent-ia-frontend/vite.config.ts
+ M backend/.env.example
+ M backend/Dockerfile
+ M backend/alembic/env.py
+ M backend/alembic/versions/001_initial_schema.py
+ M backend/app/core/cache.py
+ M backend/app/core/circuit_breaker.py
+ M backend/app/core/config.py
+ M backend/app/core/exceptions.py
+ M backend/app/core/metrics.py
+ M backend/app/db/repositories/conversation_repo.py
+ M backend/app/db/repositories/knowledge_repo.py
+ M backend/app/db/session.py
+ M backend/app/main.py
+ M backend/app/models/db/base.py
+ M backend/app/models/db/knowledge_doc.py
+ M backend/app/models/schemas/admin.py
+ M backend/app/models/schemas/conversation.py
+ M backend/app/models/schemas/user.py
+ M backend/app/routers/admin_knowledge.py
+ M backend/app/routers/admin_stats.py
+ M backend/app/routers/admin_users.py
+ M backend/app/routers/chat.py
+ M backend/app/routers/health.py
+ M backend/app/services/auth_service.py
+ M backend/app/services/llm_service.py
+ M backend/app/services/orchestrator.py
+ M backend/app/services/rag_service.py
+ M backend/app/services/sentiment_service.py
+ M backend/app/services/summarizer.py
+ M backend/requirements.txt
+ M backend/tests/conftest.py
+ M backend/tests/unit/test_orchestrator_states.py
+?? ars-agent-ia-frontend/.eslintrc.cjs
+?? ars-agent-ia-frontend/src/admin/access.ts
+?? ars-agent-ia-frontend/src/lib/audio/
+?? ars-agent-ia-frontend/src/lib/hooks/usePolling.ts
+?? ars-agent-ia-frontend/src/lib/hooks/useSessionGuard.ts
+?? ars-agent-ia-frontend/src/lib/jwt.ts
+?? ars-agent-ia-frontend/src/lib/password.ts
+?? ars-agent-ia-frontend/src/lib/strings.ts
+?? ars-agent-ia-frontend/src/lib/ws/
+?? ars-agent-ia-frontend/src/shared/components/ErrorBoundary.tsx
+?? ars-agent-ia-frontend/src/tests/unit/adminAccess.test.ts
+?? ars-agent-ia-frontend/src/tests/unit/api.test.ts
+?? ars-agent-ia-frontend/src/tests/unit/audio.test.ts
+?? ars-agent-ia-frontend/src/tests/unit/conversationStore.test.ts
+?? ars-agent-ia-frontend/src/tests/unit/protocol.test.ts
+?? ars-agent-ia-frontend/src/tests/unit/widgetComponents.test.tsx
+?? ars-agent-ia-frontend/src/widget/components/VoiceControl.tsx
+?? backend/.coverage
+?? backend/.dockerignore
+?? backend/SETUP-AND-EVALUATION-STATUS.md
+?? backend/STEP-6-CLAUDE-HANDOFF.md
+?? backend/VOICE-WEBSOCKET.md
+?? backend/alembic/versions/002_pgvector_knowledge_base.py
+?? backend/alembic/versions/003_hybrid_kb_bge_m3.py
+?? backend/app/core/timezone.py
+?? backend/app/routers/chat_session.py
+?? backend/app/routers/stt.py
+?? backend/app/routers/tts.py
+?? backend/app/routers/voice.py
+?? backend/app/services/agent_tools.py
+?? backend/app/services/embedding_service.py
+?? backend/app/services/hybrid_ranking.py
+?? backend/app/services/knowledge_loader.py
+?? backend/app/services/prompts.py
+?? backend/app/services/reply.py
+?? backend/app/services/stt_service.py
+?? backend/app/services/text_normalization.py
+?? backend/app/services/tts_service.py
+?? backend/app/services/utterance_filter.py
+?? backend/app/services/voice_session.py
+?? backend/data/
+?? backend/docker-compose.dev.yml
+?? backend/scripts/
+?? backend/stt_retrieval_filtered.csv
+?? backend/stt_retrieval_unfiltered.csv
+?? backend/tests/unit/test_agent_tools.py
+?? backend/tests/unit/test_hybrid_ranking.py
+?? backend/tests/unit/test_knowledge_loader.py
+?? backend/tests/unit/test_pick_cloning_clips.py
+?? backend/tests/unit/test_reply_and_filter.py
+?? backend/tests/unit/test_stt_readiness.py
+?? backend/tests/unit/test_text_normalization.py
+?? backend/tests/unit/test_tts_payload.py
+?? backend/tests/unit/test_voice_protocol.py
+?? backend/tests/unit/test_voice_session.py
+?? dump-backend-admin.txt
+?? dump-frontend-admin.txt
+?? md/overall_progress.md
+?? repo_snapshot.txt
+--- log --oneline -15 ---
+15ed3b1 Initial commit
+--- stash list ---
+
+=== FILES (tracked + untracked, .gitignore respected; generated snapshot excluded) ===
+ars-agent-ia-frontend/.eslintrc.cjs
+ars-agent-ia-frontend/src/admin/access.ts
+ars-agent-ia-frontend/src/lib/audio/player.ts
+ars-agent-ia-frontend/src/lib/audio/recorder.ts
+ars-agent-ia-frontend/src/lib/hooks/usePolling.ts
+ars-agent-ia-frontend/src/lib/hooks/useSessionGuard.ts
+ars-agent-ia-frontend/src/lib/jwt.ts
+ars-agent-ia-frontend/src/lib/password.ts
+ars-agent-ia-frontend/src/lib/strings.ts
+ars-agent-ia-frontend/src/lib/ws/protocol.ts
+ars-agent-ia-frontend/src/shared/components/ErrorBoundary.tsx
+ars-agent-ia-frontend/src/tests/unit/adminAccess.test.ts
+ars-agent-ia-frontend/src/tests/unit/api.test.ts
+ars-agent-ia-frontend/src/tests/unit/audio.test.ts
+ars-agent-ia-frontend/src/tests/unit/conversationStore.test.ts
+ars-agent-ia-frontend/src/tests/unit/protocol.test.ts
+ars-agent-ia-frontend/src/tests/unit/widgetComponents.test.tsx
+ars-agent-ia-frontend/src/widget/components/VoiceControl.tsx
+backend/.coverage
+backend/.dockerignore
+backend/SETUP-AND-EVALUATION-STATUS.md
+backend/STEP-6-CLAUDE-HANDOFF.md
+backend/VOICE-WEBSOCKET.md
+backend/alembic/versions/002_pgvector_knowledge_base.py
+backend/alembic/versions/003_hybrid_kb_bge_m3.py
+backend/app/core/timezone.py
+backend/app/routers/chat_session.py
+backend/app/routers/stt.py
+backend/app/routers/tts.py
+backend/app/routers/voice.py
+backend/app/services/agent_tools.py
+backend/app/services/embedding_service.py
+backend/app/services/hybrid_ranking.py
+backend/app/services/knowledge_loader.py
+backend/app/services/prompts.py
+backend/app/services/reply.py
+backend/app/services/stt_service.py
+backend/app/services/text_normalization.py
+backend/app/services/tts_service.py
+backend/app/services/utterance_filter.py
+backend/app/services/voice_session.py
+backend/data/04_rag_knowledge_base_v3.jsonl
+backend/docker-compose.dev.yml
+backend/scripts/eval_retrieval.py
+backend/scripts/eval_stt.py
+backend/scripts/ingest_rag_data.py
+backend/scripts/pick_cloning_clips.py
+backend/scripts/tts_smoke.py
+backend/stt_retrieval_filtered.csv
+backend/stt_retrieval_unfiltered.csv
+backend/tests/unit/test_agent_tools.py
+backend/tests/unit/test_hybrid_ranking.py
+backend/tests/unit/test_knowledge_loader.py
+backend/tests/unit/test_pick_cloning_clips.py
+backend/tests/unit/test_reply_and_filter.py
+backend/tests/unit/test_stt_readiness.py
+backend/tests/unit/test_text_normalization.py
+backend/tests/unit/test_tts_payload.py
+backend/tests/unit/test_voice_protocol.py
+backend/tests/unit/test_voice_session.py
+dump-backend-admin.txt
+dump-frontend-admin.txt
+md/overall_progress.md
+.gitignore
+ars-agent-ia-frontend/index.html
+ars-agent-ia-frontend/package-lock.json
+ars-agent-ia-frontend/package.json
+ars-agent-ia-frontend/postcss.config.js
+ars-agent-ia-frontend/public/Image1.png
+ars-agent-ia-frontend/public/favicon.svg
+ars-agent-ia-frontend/src/App.tsx
+ars-agent-ia-frontend/src/admin/AdminLayout.tsx
+ars-agent-ia-frontend/src/admin/components/Charts/SentimentTrend.tsx
+ars-agent-ia-frontend/src/admin/components/Charts/VolumeChart.tsx
+ars-agent-ia-frontend/src/admin/components/ConversationTable.tsx
+ars-agent-ia-frontend/src/admin/components/KPICard.tsx
+ars-agent-ia-frontend/src/admin/components/PageHeader.tsx
+ars-agent-ia-frontend/src/admin/components/SentimentBadge.tsx
+ars-agent-ia-frontend/src/admin/pages/AuditLogsPage.tsx
+ars-agent-ia-frontend/src/admin/pages/ConversationDetailPage.tsx
+ars-agent-ia-frontend/src/admin/pages/ConversationsPage.tsx
+ars-agent-ia-frontend/src/admin/pages/DashboardPage.tsx
+ars-agent-ia-frontend/src/admin/pages/KnowledgeBasePage.tsx
+ars-agent-ia-frontend/src/admin/pages/LoginPage.tsx
+ars-agent-ia-frontend/src/admin/pages/SettingsPage.tsx
+ars-agent-ia-frontend/src/admin/pages/SignupPage.tsx
+ars-agent-ia-frontend/src/admin/pages/TicketsPage.tsx
+ars-agent-ia-frontend/src/admin/pages/UsersPage.tsx
+ars-agent-ia-frontend/src/lib/api-admin.ts
+ars-agent-ia-frontend/src/lib/api.ts
+ars-agent-ia-frontend/src/lib/hooks/useAdminSocket.ts
+ars-agent-ia-frontend/src/lib/hooks/useAsync.ts
+ars-agent-ia-frontend/src/lib/hooks/usePagination.ts
+ars-agent-ia-frontend/src/lib/hooks/useWebSocket.ts
+ars-agent-ia-frontend/src/lib/utils.ts
+ars-agent-ia-frontend/src/main.tsx
+ars-agent-ia-frontend/src/shared/components/Badge.tsx
+ars-agent-ia-frontend/src/shared/components/EmptyState.tsx
+ars-agent-ia-frontend/src/shared/components/Modal.tsx
+ars-agent-ia-frontend/src/shared/components/Pagination.tsx
+ars-agent-ia-frontend/src/shared/components/Spinner.tsx
+ars-agent-ia-frontend/src/store/authStore.ts
+ars-agent-ia-frontend/src/store/conversationStore.ts
+ars-agent-ia-frontend/src/styles/globals.css
+ars-agent-ia-frontend/src/tests/setup.ts
+ars-agent-ia-frontend/src/tests/unit/Badge.test.tsx
+ars-agent-ia-frontend/src/tests/unit/MessageBubble.test.tsx
+ars-agent-ia-frontend/src/tests/unit/Spinner.test.tsx
+ars-agent-ia-frontend/src/tests/unit/utils.test.ts
+ars-agent-ia-frontend/src/types/admin.ts
+ars-agent-ia-frontend/src/types/assure.ts
+ars-agent-ia-frontend/src/types/auth.ts
+ars-agent-ia-frontend/src/types/conversation.ts
+ars-agent-ia-frontend/src/types/ticket.ts
+ars-agent-ia-frontend/src/vite-env.d.ts
+ars-agent-ia-frontend/src/widget/ChatWidget.tsx
+ars-agent-ia-frontend/src/widget/WidgetDemoPage.tsx
+ars-agent-ia-frontend/src/widget/components/AuthForm.tsx
+ars-agent-ia-frontend/src/widget/components/ChatWindow.tsx
+ars-agent-ia-frontend/src/widget/components/MessageBubble.tsx
+ars-agent-ia-frontend/src/widget/components/MessageInput.tsx
+ars-agent-ia-frontend/src/widget/components/SentimentPulse.tsx
+ars-agent-ia-frontend/src/widget/components/TypingIndicator.tsx
+ars-agent-ia-frontend/tailwind.config.ts
+ars-agent-ia-frontend/tsconfig.json
+ars-agent-ia-frontend/tsconfig.node.json
+ars-agent-ia-frontend/vite.config.ts
+backend/.env.example
+backend/Dockerfile
+backend/alembic.ini
+backend/alembic/env.py
+backend/alembic/versions/001_initial_schema.py
+backend/app/core/audit.py
+backend/app/core/cache.py
+backend/app/core/circuit_breaker.py
+backend/app/core/config.py
+backend/app/core/exceptions.py
+backend/app/core/logging.py
+backend/app/core/metrics.py
+backend/app/core/security.py
+backend/app/db/repositories/audit_repo.py
+backend/app/db/repositories/conversation_repo.py
+backend/app/db/repositories/knowledge_repo.py
+backend/app/db/repositories/ticket_repo.py
+backend/app/db/repositories/user_repo.py
+backend/app/db/session.py
+backend/app/integrations/crm/client.py
+backend/app/integrations/digihealth/client.py
+backend/app/integrations/digihealth/models.py
+backend/app/integrations/sms/client.py
+backend/app/main.py
+backend/app/models/db/audit_event.py
+backend/app/models/db/base.py
+backend/app/models/db/conversation.py
+backend/app/models/db/knowledge_doc.py
+backend/app/models/db/ticket.py
+backend/app/models/db/user.py
+backend/app/models/schemas/admin.py
+backend/app/models/schemas/conversation.py
+backend/app/models/schemas/ticket.py
+backend/app/models/schemas/user.py
+backend/app/routers/admin_audit.py
+backend/app/routers/admin_auth.py
+backend/app/routers/admin_conversations.py
+backend/app/routers/admin_knowledge.py
+backend/app/routers/admin_stats.py
+backend/app/routers/admin_tickets.py
+backend/app/routers/admin_users.py
+backend/app/routers/chat.py
+backend/app/routers/dependencies.py
+backend/app/routers/health.py
+backend/app/routers/metrics_endpoint.py
+backend/app/services/auth_service.py
+backend/app/services/llm_service.py
+backend/app/services/orchestrator.py
+backend/app/services/rag_service.py
+backend/app/services/sentiment_service.py
+backend/app/services/summarizer.py
+backend/pyproject.toml
+backend/requirements-dev.txt
+backend/requirements.txt
+backend/tests/conftest.py
+backend/tests/integration/test_admin_auth.py
+backend/tests/integration/test_health.py
+backend/tests/unit/test_circuit_breaker.py
+backend/tests/unit/test_orchestrator_states.py
+backend/tests/unit/test_security.py
+create-backend.ps1
+md/Agent_IA_ARS_Departement_Maladie.docx
+md/Cahier_des_Charges_Applicatif_Agent_IA_ARS_Tunisie.docx
+md/Demande_Informations_Client_Specifications_Techniques_ARS_Tunisie.docx
+md/archi.md
+md/build_plan.md
+
+=== MODEL DIR (paths and sizes only) ===
+D:\house_md\agent-ai-ars\backend\models\whisper-ars-ct2\config.json	2609
+D:\house_md\agent-ai-ars\backend\models\whisper-ars-ct2\model.bin	483546977
+D:\house_md\agent-ai-ars\backend\models\whisper-ars-ct2\tokenizer.json	3931230
+D:\house_md\agent-ai-ars\backend\models\whisper-ars-ct2\vocabulary.json	1119969
+
+=== RUNTIME ===
+--- python --version ---
+Python 3.12.3
+--- node --version ---
+v22.14.0
+--- docker version ---
+Client:
+ Version:           29.9.2
+ API version:       1.56
+ Go version:        go1.26.10
+ Git commit:        a82e528
+ Built:             Tue Oct 20 19:44:07 2026
+ OS/Arch:           windows/amd64
+ Context:           desktop-linux
+failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine; check if the path is correct and if the daemon is running: open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.
+--- wsl --status (normalized output) ---
+Default distribution: docker-desktop
+
+Default version: 2

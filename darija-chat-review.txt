@@ -1,0 +1,80 @@
+ARS Tunisia Assistant
+Demo transcript and technical notes
+Date: 2026-11-13
+
+1. REDACTED DEMO TRANSCRIPT
+
+Greeting
+Assistant (French): Bonjour, bienvenue à l'ARS Tunisie. Je suis votre assistante virtuelle, comment puis-je vous aider ?
+Assistant (Tunisian Darija): Ahla bik fi ARS Tunisie. Ena el mosa3da el virtuelle mta3 ARS, kifech nejjem n3awnek ?
+
+12:05
+User: 3aslema
+Assistant: Aaslema! Ana el assistante virtuelle mta3 A R S. Kifech nnajem n3awnek lyoum?
+
+12:05
+User: n7eb tawdhi7 3ala remboursmeent
+Assistant (intended text): Behi. Ma 3andich el dossier mte3ek, ama nnajem n3awnek. Chnowa bidhabt el mochkla fel remboursement: ta3til, refus wala bulletin de soin mou3ayen?
+Observed issue: the chat bubble displayed the raw JSON response instead of only display_text.
+
+12:06
+User: refus
+Assistant: Mat3andich ma3louma mouthbta 3la sbeb el refus. Nnajem nsajjel reclamation w conseiller yetab3ek. Theb? Ken behi, a3tini ismek el kemel.
+
+12:06
+User: [CUSTOMER NAME REDACTED]
+Assistant: Behi, [CUSTOMER NAME REDACTED]. Tnajem tatini numero mta3 el CIN mte3ek, el 8 irqam?
+
+2. OBSERVATIONS
+
+- The Darija display output has previously mixed Latin and Arabic letters in one word. An admin-controlled Arabizi/Arabic script setting and script validation are already present.
+- A later reply was displayed as raw JSON. The main reply currently has a 400-token cap; the general LLM_MAX_TOKENS value is not the cap used for replies. The reply cap now defaults to 700, valid display_text can be recovered from a truncated JSON response, and unrecoverable JSON is replaced with a safe reply rather than shown to the user. Backend logs record when the provider reports a token-limit stop.
+- ARS reported that “CNAM” can sound like “Ikram.” The exact turn, channel, displayed text, and heard audio were not provided, so it is not possible to determine whether the original cause was STT, generation, or TTS. The Tunisian TTS path now maps CNAM and a generated إكرام sound-alike to الكنام when the displayed text explicitly contains CNAM.
+- User-facing factual answers must still be grounded in the ARS knowledge base or tool results; spelling correction does not authorize the assistant to invent reimbursement rules.
+
+3. ARCHITECTURE AND CORRECTION FLOW
+
+- Chat and voice sessions call the same conversation orchestrator.
+- Voice input is transcribed by STT; the current Tunisian transcription path uses Arabizi. The orchestrator classifies the utterance and retrieves knowledge-base context before asking the main LLM for a structured reply.
+- Existing search normalization is lexical normalization for retrieval. It does not correct the user message sent to the assistant.
+- The main LLM uses the configured primary provider (currently Claude) and can fall back to OpenAI. The optional typo corrector calls OpenAI explicitly and does not use the primary-provider fallback.
+- Corrected text is used for retrieval, sentiment analysis, and LLM context; the original user text remains in the conversation transcript.
+- The voice path sends tts_text to ElevenLabs. Tunisian tts_text remains Arabic script; display_text follows the admin-selected script.
+
+4. IMPLEMENTED SETTINGS AND SAFEGUARDS
+
+- Database migration 005_tunisian_normalizer_setting adds tunisian_normalizer_enabled, default false. Migration 004, which added the writing-script setting, is left unchanged.
+- Only an ADMIN can change these settings in the Settings page. Supervisors can view them.
+- The OpenAI corrector runs only when enabled, for content-like Arabizi messages of at least four words and 20 characters, and not while a ticket is pending. Arabic-script, social, short, French, and ticket-follow-up messages bypass it.
+- The normalizer has a 1.5-second timeout and falls back to the original input on provider, timeout, or response-validation errors. It corrects spelling only; it does not translate or answer.
+- Eight-digit number/CIN patterns, email addresses, and detected title-case names are replaced with placeholders before the OpenAI call. Corrections are rejected if placeholders or numeric sequences change. Name detection is heuristic and cannot guarantee that every personal name is masked.
+- Keep the feature off until ARS has approved external processing of customer messages and data residency. When enabled, eligible Arabizi text is sent to OpenAI.
+- CNAM pronunciation mapping applies only to Tunisian TTS; French text and French names are not rewritten.
+
+5. DEPLOYMENT
+
+From the backend directory, apply the new migration and restart the API:
+
+  .\.venv\Scripts\python.exe -m alembic upgrade head
+  .\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000
+
+The normalizer remains off after migration. An administrator can opt in from Settings after approval. The Darija writing-script selector remains independently configurable.
+
+6. VALIDATION
+
+- Backend: 143 passed, 5 skipped.
+- Frontend: 88 passed.
+- Frontend TypeScript check and production build: passed.
+- Focused backend Ruff syntax/import checks: passed.
+- Alembic offline SQL generation through revision 005: passed.
+- Static mypy could not run because mypy is not installed in the backend environment.
+
+7. INFORMATION STILL NEEDED TO TRACE THE ORIGINAL “IKRAM” REPORT
+
+Please capture one example with:
+- whether it was typed chat or spoken voice;
+- the exact user text or voice transcription;
+- the exact displayed assistant reply; and
+- what the synthesized voice actually said.
+
+That comparison separates an STT transcription error, a generated-text error, and a TTS pronunciation error.

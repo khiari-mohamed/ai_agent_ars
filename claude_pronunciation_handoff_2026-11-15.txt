@@ -1,0 +1,152 @@
+ARS TUNISIAN TTS — LISTENING RESULTS AND CODE HANDOFF
+Date: 2026-11-15
+
+PURPOSE
+This file consolidates the audition feedback and implementation status for the
+next assistant. The subjective findings below are the user's listening
+judgments; no additional listening was performed by the assistant.
+
+1. ARS PLS AUDITION (eleven_v4_turbo, stability 0.50, similarity 1.00)
+
+A — baseline spelling "آ إر إس":
+The user identifies this as correct.
+
+B — ghayn spelling "آ إغ إس":
+The user says it pronounces ARS the French way (A-R-S). The user did not state
+whether B is better, worse, or the same as A overall.
+
+C — spaced Arabic with test dictionary:
+D — Latin ARS with test dictionary:
+E — unspaced Arabic with test dictionary:
+The user says C, D, and E sound the same as A. There was no audible dictionary
+effect for these variants.
+
+Production decision:
+Keep the current baseline spelling "آ إر إس". Do not promote the ghayn
+hypothesis and do not enable a production PLS dictionary based on this audition.
+The test dictionary is audition-only.
+
+Audio page:
+D:\house_md\agent-ai-ars\backend\tts_pls_out\index.html
+Audio files: A.mp3, B.mp3, C.mp3, D.mp3, E.mp3 in that same folder.
+
+2. VOCALIZED TEXT / MODEL AUDITION
+
+On eleven_v4_turbo:
+- L1 vocalized versus L1 plain: the user says they sound the same.
+- L1b vocalized was reported as better, but the user's production choice is to
+  keep the baseline greeting.
+- L1b plain was confirmed correct.
+- L2 vocalized was confirmed correct.
+
+Production lexicon status:
+- reviewed_greeting_phrase remains needs_native_validation; do not replace the
+  baseline greeting with its vocalized audition form.
+- reviewed_reimbursement_phrase is validated using the native-reviewed
+  vocalized L2 spelling because the user confirmed L2 vocalized is correct.
+- ars_ghayn_audition_only remains needs_native_validation and is not applied.
+
+The user did not provide a list of French-origin words or acronyms to fix.
+
+Audio page:
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\index.html
+Relevant v4 Turbo clips:
+L1_plain_eleven_v4_turbo.mp3
+L1_vocalized_eleven_v4_turbo.mp3
+L1b_plain_eleven_v4_turbo.mp3
+L1b_vocalized_eleven_v4_turbo.mp3
+L2_plain_eleven_v4_turbo.mp3
+L2_vocalized_eleven_v4_turbo.mp3
+
+3. CODE FIXES AND VALIDATION
+
+- Fixed trailing-period handling in the ARS, CIN, and CNAM replacement patterns:
+  the patterns no longer consume a sentence-ending period.
+- Removed the dotted aliases "C.I.N." and "C.N.A.M."; dotted letter spellings
+  remain matched by the patterns.
+- Added a regression test for Tunisian "في ARS. باهي" and French
+  "chez A.R.S. merci".
+- Both vocalized phrase entries were initially moved to
+  needs_native_validation. After listening, only the L2 reimbursement phrase
+  was promoted to validated; the L1 greeting remains pending.
+- Focused pronunciation tests: 14 passed.
+- Ruff: passed for the pronunciation package and focused test file.
+
+The alias NFC-normalization caveat was not changed in this pass.
+
+4. TEMPORARY ELEVENLABS TEST DICTIONARY
+
+Dictionary ID: kMTbKkj8qm6yDB71rWl4
+Version ID: MqXey8SHV8ej0RjavjBz
+Name: ars-tn-test-20261115121249
+
+The audition created the dictionary and all five TTS requests succeeded. An API
+DELETE attempt returned HTTP 405 Method Not Allowed, so the dictionary still
+exists. Remove/archive it manually in the ElevenLabs dashboard when no longer
+needed. Do not configure this temporary dictionary for production.
+
+5. PLS EXPORTER REVIEW
+
+File:
+D:\house_md\agent-ai-ars\backend\app\services\pronunciation\pls.py
+
+Behavior:
+- build_pls accepts validated entries with non-empty IPA only.
+- For each eligible entry, it exports entry.arabic and each alias, deduplicated.
+- The PLS root language defaults to "ar".
+- It does not filter entries by their language field. Keep French pronunciation
+  rules separate from Tunisian Arabic rules when creating any future dictionary.
+- The current production lexicon has no validated IPA, so build_pls raises
+  ValueError instead of exporting a speculative pronunciation.
+- If an IPA is later assigned to the Tunisian ARS entry, its aliases (including
+  Latin "ARS") will use that same IPA. A French ARS pronunciation would need a
+  separately reviewed rule/dictionary rather than sharing the Tunisian IPA.
+
+CURRENT PLS EXPORTER SOURCE
+
+from __future__ import annotations
+
+import xml.etree.ElementTree as ET
+from collections.abc import Iterable
+
+from app.services.pronunciation.lexicon import PronunciationEntry
+
+_PLS_NAMESPACE = "http://www.w3.org/2005/01/pronunciation-lexicon"
+_XML_NAMESPACE = "http://www.w3.org/XML/1998/namespace"
+ET.register_namespace("", _PLS_NAMESPACE)
+
+
+def build_pls(
+    entries: Iterable[PronunciationEntry], *, language: str = "ar"
+) -> bytes:
+    eligible = [
+        entry
+        for entry in entries
+        if entry.status == "validated" and entry.ipa
+    ]
+    if not eligible:
+        raise ValueError("No validated IPA pronunciations are available for PLS export")
+
+    root = ET.Element(
+        f"{{{_PLS_NAMESPACE}}}lexicon",
+        {
+            "version": "1.0",
+            "alphabet": "ipa",
+            f"{{{_XML_NAMESPACE}}}lang": language,
+        },
+    )
+    seen: set[str] = set()
+    for entry in eligible:
+        for grapheme in (entry.arabic, *entry.aliases):
+            if grapheme in seen:
+                continue
+            seen.add(grapheme)
+            lexeme = ET.SubElement(root, f"{{{_PLS_NAMESPACE}}}lexeme")
+            ET.SubElement(lexeme, f"{{{_PLS_NAMESPACE}}}grapheme").text = grapheme
+            phoneme = ET.SubElement(
+                lexeme,
+                f"{{{_PLS_NAMESPACE}}}phoneme",
+                {"alphabet": "ipa"},
+            )
+            phoneme.text = entry.ipa
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True)

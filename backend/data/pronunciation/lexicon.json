@@ -1,0 +1,154 @@
+{
+  "schema_version": 1,
+  "reference_dialect": "tunis_greater_tunis",
+  "entries": [
+    {
+      "id": "reviewed_greeting_phrase",
+      "arabic": "أهلا بيك في آ إر إس. أنا المساعدة الافتراضية متاع آ إر إس، كيفاش نجم نعاونك؟",
+      "dialect": "tunis_greater_tunis",
+      "language": "tn",
+      "kind": "phrase",
+      "aliases": [
+        "أهلا بيك في آ إر إس. أنا المساعدة الافتراضية متاع آ إر إس، كيفاش نجم نعاونك؟"
+      ],
+      "match_patterns": [],
+      "latin_hint": null,
+      "ipa": null,
+      "tts_arabic": "أَهْلا بِيك في آ إر إس. أَنا المُساعِدة الافْتِراضِيّة مْتاع آ إر إس، كِيفاش نِجَّم نْعاوْنِك؟",
+      "status": "needs_native_validation",
+      "notes": "Vocalized L1 remains pending a direct comparison with plain L1."
+    },
+    {
+      "id": "reviewed_reimbursement_phrase",
+      "arabic": "باهي، نجم نسجّلك تعطيل في الرومبورسمون. أعطيني من فضلك إسمك الكامل.",
+      "dialect": "tunis_greater_tunis",
+      "language": "tn",
+      "kind": "phrase",
+      "aliases": [
+        "باهي، نجم نسجّلك تعطيل في الرومبورسمون. أعطيني من فضلك إسمك الكامل."
+      ],
+      "match_patterns": [],
+      "latin_hint": null,
+      "ipa": null,
+      "tts_arabic": "باهِي، نِجَّم نْسَجِّلِّك تَعْطِيل في الرُّومْبُورْسْمُون. أعْطِينِي مِن فَضْلِك إِسْمِك الكامِل.",
+      "status": "validated",
+      "notes": "Vocalized L2 phrase confirmed correct by listening on eleven_v4_turbo."
+    },
+    {
+      "id": "ars_tunisian_alias",
+      "arabic": "آ إر إس",
+      "dialect": "tunis_greater_tunis",
+      "language": "tn",
+      "kind": "acronym",
+      "aliases": [
+        "ARS",
+        "آرس",
+        "أرس",
+        "ارس",
+        "إرس",
+        "آر إس",
+        "آر اس",
+        "آ إر إس"
+      ],
+      "match_patterns": [
+        "A\\s*\\.?\\s*R\\s*\\.?\\s*S"
+      ],
+      "latin_hint": null,
+      "ipa": null,
+      "tts_arabic": "آ إر إس",
+      "status": "validated",
+      "notes": "Arabic-script spelling selected in the Tunisian TTS audition. IPA remains unvalidated."
+    },
+    {
+      "id": "ars_french_letters",
+      "arabic": "ARS",
+      "dialect": null,
+      "language": "fr",
+      "kind": "acronym",
+      "aliases": [
+        "ARS"
+      ],
+      "match_patterns": [
+        "A\\s*\\.?\\s*R\\s*\\.?\\s*S"
+      ],
+      "latin_hint": null,
+      "ipa": null,
+      "tts_arabic": "ARS",
+      "status": "validated",
+      "notes": "Keep the Latin acronym for French TTS; collapse only spaced or dotted letter spellings."
+    },
+    {
+      "id": "cin_expansion",
+      "arabic": "CIN",
+      "dialect": "tunis_greater_tunis",
+      "language": "tn",
+      "kind": "acronym",
+      "aliases": [
+        "CIN"
+      ],
+      "match_patterns": [
+        "ال(?:ـ)?\\s*C\\s*\\.?\\s*I\\s*\\.?\\s*N",
+        "C\\s*\\.?\\s*I\\s*\\.?\\s*N"
+      ],
+      "latin_hint": null,
+      "ipa": null,
+      "tts_arabic": "بطاقة التعريف",
+      "status": "validated",
+      "notes": "Listener-selected spoken expansion; article is included in the match to avoid doubling."
+    },
+    {
+      "id": "cnam_expansion",
+      "arabic": "CNAM",
+      "dialect": "tunis_greater_tunis",
+      "language": "tn",
+      "kind": "acronym",
+      "aliases": [
+        "CNAM"
+      ],
+      "match_patterns": [
+        "C\\s*\\.?\\s*N\\s*\\.?\\s*A\\s*\\.?\\s*M"
+      ],
+      "latin_hint": null,
+      "ipa": null,
+      "tts_arabic": "الكنام",
+      "status": "validated",
+      "notes": "Listener-selected Tunisian spoken form."
+    },
+    {
+      "id": "cnam_display_context",
+      "arabic": "إكرام",
+      "dialect": "tunis_greater_tunis",
+      "language": "tn",
+      "kind": "contextual",
+      "aliases": [
+        "إكرام",
+        "ايكرام"
+      ],
+      "match_patterns": [],
+      "display_context_patterns": [
+        "C\\s*\\.?\\s*N\\s*\\.?\\s*A\\s*\\.?\\s*M\\.?"
+      ],
+      "latin_hint": null,
+      "ipa": null,
+      "tts_arabic": "الكنام",
+      "status": "validated",
+      "notes": "Correct generated CNAM sound-alike only when the displayed reply mentions CNAM."
+    },
+    {
+      "id": "ars_ghayn_audition_only",
+      "arabic": "آ إر إس",
+      "dialect": "tunis_greater_tunis",
+      "language": "tn",
+      "kind": "acronym",
+      "aliases": [],
+      "match_patterns": [
+        "ARS"
+      ],
+      "latin_hint": null,
+      "ipa": null,
+      "tts_arabic": "آ إغ إس",
+      "status": "needs_native_validation",
+      "notes": "Audition-only French-R/غ hypothesis. Never applied to general Arabic or production text without listening validation."
+    }
+  ]
+}

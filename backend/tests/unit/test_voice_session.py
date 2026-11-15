@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from typing import Any
 
 import pytest
 
+from app.core.config import settings
 from app.core.exceptions import TTSError, ValidationError
 from app.services.stt_service import Transcription
 from app.services.voice_session import VoiceSession
@@ -103,10 +105,17 @@ class FakeOrchestrator:
 class FakeTTS:
     def __init__(self, fail: bool = False) -> None:
         self.fail = fail
-        self.calls: list[tuple[str, bool]] = []
+        self.calls: list[tuple[str, bool, str | None, str | None]] = []
 
-    async def synthesize(self, text: str, *, cache: bool = False) -> bytes:
-        self.calls.append((text, cache))
+    async def synthesize(
+        self,
+        text: str,
+        *,
+        cache: bool = False,
+        previous_text: str | None = None,
+        next_text: str | None = None,
+    ) -> bytes:
+        self.calls.append((text, cache, previous_text, next_text))
         if self.fail and not cache:
             raise TTSError()
         return f"audio:{text}".encode()
@@ -144,8 +153,36 @@ async def test_greeting_then_full_turn() -> None:
     ]
     assert stt.calls == [("container", b"abcd")]
     assert orch.calls == [("bonjour", "tn")]
-    assert tts.calls == [("Bienvenue chez ARS", True), ("Voici la réponse complète", False)]
+    assert tts.calls == [
+        ("Bienvenue chez ARS", True, None, None),
+        ("Voici la réponse complète", False, None, None),
+    ]
     assert socket.bytes == [b"audio:Bienvenue chez ARS", "audio:Voici la réponse complète".encode()]
+
+
+@pytest.mark.asyncio
+async def test_speak_packs_chunks_and_passes_neighbor_context(monkeypatch) -> None:
+    text = (
+        "First sentence is long enough. "
+        "Second sentence is long enough. "
+        "Third sentence is long enough. "
+        "Fourth sentence is long enough."
+    )
+    socket = FakeSocket([])
+    session, _, _, tts = make(socket)
+    monkeypatch.setattr(settings, "TTS_CHUNK_PACK_CHARS", 63)
+
+    await session._speak(text, time.perf_counter(), cache=False)
+
+    chunks = [
+        "First sentence is long enough.",
+        "Second sentence is long enough. Third sentence is long enough.",
+        "Fourth sentence is long enough.",
+    ]
+    calls = {call[0]: call for call in tts.calls}
+    assert calls[chunks[0]] == (chunks[0], False, None, chunks[1][-200:])
+    assert calls[chunks[1]] == (chunks[1], False, chunks[0][-200:], chunks[2][:200])
+    assert calls[chunks[2]] == (chunks[2], False, chunks[1][-200:], None)
 
 
 @pytest.mark.asyncio

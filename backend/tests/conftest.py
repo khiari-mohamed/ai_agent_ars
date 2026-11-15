@@ -30,6 +30,7 @@ from app.db.session import get_db  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models.db.base import Base  # noqa: E402
 from app.models.db.audit_event import AuditEvent  # noqa: E402, F401
+from app.models.db.app_setting import AppSetting  # noqa: E402, F401
 from app.models.db.conversation import Conversation, Message  # noqa: E402, F401
 from app.models.db.knowledge_doc import KnowledgeChunk, KnowledgeDoc  # noqa: E402, F401
 from app.models.db.ticket import Ticket  # noqa: E402, F401

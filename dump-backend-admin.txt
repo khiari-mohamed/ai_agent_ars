@@ -1,0 +1,2736 @@
+﻿### app\main.py
+from __future__ import annotations
+
+import time
+from contextlib import asynccontextmanager
+from typing import AsyncGenerator
+
+import sentry_sdk
+from fastapi import FastAPI, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import ORJSONResponse
+
+from app.core.config import settings
+from app.core.logging import configure_logging, get_logger
+from app.core.cache import close_redis
+
+configure_logging()
+logger = get_logger(__name__)
+
+
+# ── Sentry ────────────────────────────────────────────────────────────────────
+if settings.SENTRY_DSN:
+    sentry_sdk.init(
+        dsn=settings.SENTRY_DSN,
+        environment=settings.APP_ENV,
+        traces_sample_rate=0.1,
+        send_default_pii=False,
+    )
+
+
+# ── Lifespan ──────────────────────────────────────────────────────────────────
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    logger.info("app_starting", env=settings.APP_ENV)
+    from sqlalchemy import text
+
+    from app.db.session import engine
+    from app.services.embedding_service import get_embedding_service
+    from app.services.llm_service import get_llm_service
+    from app.services.stt_service import get_stt_service
+    from app.services.tts_service import get_tts_service
+
+    # Schema is owned by Alembic. Fail fast if the DB is unreachable or unmigrated.
+    async with engine.connect() as conn:
+        await conn.execute(text("SELECT 1"))
+        installed = {
+            row[0]
+            for row in await conn.execute(
+                text("SELECT extname FROM pg_extension WHERE extname IN ('vector','pg_trgm')")
+            )
+        }
+    missing = {"vector", "pg_trgm"} - installed
+    if missing:
+        raise RuntimeError(
+            f"Extensions PostgreSQL manquantes: {sorted(missing)}. "
+            "Lancez `alembic upgrade head` sur une base pgvector/pgvector:pg16."
+        )
+    logger.info("database_connected")
+
+    embedder = get_embedding_service()
+    if settings.EMBEDDING_PRELOAD:
+        await embedder.load()
+
+    stt_service = get_stt_service()
+    if settings.STT_PRELOAD:
+        await stt_service.load()
+
+    yield
+
+    embedder.close()
+    stt_service.close()
+    await get_llm_service().close()
+    await get_tts_service().close()
+    await close_redis()
+    await engine.dispose()
+    logger.info("app_shutdown")
+
+
+# ── App ───────────────────────────────────────────────────────────────────────
+app = FastAPI(
+    title="ARS Tunisie — Agent IA API",
+    description="Multichannel conversational AI agent for ARS Tunisie / CNAM",
+    version="1.0.0",
+    docs_url="/docs" if settings.is_development else None,
+    redoc_url="/redoc" if settings.is_development else None,
+    default_response_class=ORJSONResponse,
+    lifespan=lifespan,
+)
+
+# ── Security middleware ───────────────────────────────────────────────────────
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.ALLOWED_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+    expose_headers=["X-Request-ID"],
+    max_age=600,
+)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+
+
+# ── Security headers ──────────────────────────────────────────────────────────
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next: object) -> Response:
+    response: Response = await call_next(request)  # type: ignore[operator]
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-XSS-Protection"] = "1; mode=block"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    if settings.is_production:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
+
+
+# ── Request ID & latency logging ──────────────────────────────────────────────
+@app.middleware("http")
+async def request_context(request: Request, call_next: object) -> Response:
+    import uuid
+    import structlog
+    request_id = request.headers.get("X-Request-ID", str(uuid.uuid4()))
+    structlog.contextvars.clear_contextvars()
+    structlog.contextvars.bind_contextvars(request_id=request_id)
+    start = time.monotonic()
+    response: Response = await call_next(request)  # type: ignore[operator]
+    duration_ms = int((time.monotonic() - start) * 1000)
+    logger.info(
+        "http_request",
+        method=request.method,
+        path=request.url.path,
+        status=response.status_code,
+        duration_ms=duration_ms,
+    )
+    response.headers["X-Request-ID"] = request_id
+    return response
+
+
+# ── Global exception handlers ─────────────────────────────────────────────────
+from fastapi import HTTPException
+from fastapi.exception_handlers import http_exception_handler
+from app.core.exceptions import AppError
+
+
+@app.exception_handler(AppError)
+async def app_error_handler(request: Request, exc: AppError) -> ORJSONResponse:
+    if exc.status_code >= 500:
+        logger.error("app_error", code=exc.code, error=exc.message, path=request.url.path)
+    return ORJSONResponse(
+        status_code=exc.status_code,
+        content={"code": exc.code, "message": exc.message},
+    )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> ORJSONResponse:
+    logger.error("unhandled_exception", error=str(exc), path=request.url.path, exc_info=True)
+    return ORJSONResponse(
+        status_code=500,
+        content={"code": "INTERNAL_ERROR", "message": "Une erreur interne est survenue"},
+    )
+
+
+# ── Routers ───────────────────────────────────────────────────────────────────
+from app.routers.health import router as health_router
+from app.routers.chat import router as chat_router
+from app.routers.admin_auth import router as admin_auth_router
+from app.routers.admin_conversations import router as admin_conv_router
+from app.routers.admin_tickets import router as admin_tickets_router
+from app.routers.admin_stats import router as admin_stats_router
+from app.routers.admin_users import router as admin_users_router
+from app.routers.admin_knowledge import router as admin_knowledge_router
+from app.routers.admin_audit import router as admin_audit_router
+from app.routers.metrics_endpoint import router as metrics_router
+from app.routers.stt import router as stt_router
+from app.routers.tts import router as tts_router
+from app.routers.voice import router as voice_router
+
+app.include_router(health_router)
+app.include_router(metrics_router)
+app.include_router(stt_router, prefix="/api")
+app.include_router(tts_router, prefix="/api")
+app.include_router(voice_router)
+app.include_router(chat_router)
+app.include_router(admin_auth_router, prefix="/api")
+app.include_router(admin_conv_router, prefix="/api")
+app.include_router(admin_tickets_router, prefix="/api")
+app.include_router(admin_stats_router, prefix="/api")
+app.include_router(admin_users_router, prefix="/api")
+app.include_router(admin_knowledge_router, prefix="/api")
+app.include_router(admin_audit_router, prefix="/api")
+
+logger.info("app_ready", routes=len(app.routes))
+
+### app\routers\admin_audit.py
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.repositories.audit_repo import AuditRepository
+from app.db.session import get_db
+from app.models.schemas.admin import AuditEventListResponse, AuditEventSchema
+from app.routers.dependencies import require_role
+from app.models.db.user import User
+
+router = APIRouter(prefix="/admin/audit", tags=["admin-audit"])
+
+
+@router.get("", response_model=AuditEventListResponse)
+async def list_audit_events(
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=30, ge=1, le=100),
+    event_type: str | None = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role("SUPERVISEUR", "ADMIN")),
+) -> AuditEventListResponse:
+    repo = AuditRepository(db)
+    events, total = await repo.list_paginated(page=page, limit=limit, event_type=event_type)
+    return AuditEventListResponse(
+        items=[AuditEventSchema.model_validate(e) for e in events],
+        total=total,
+    )
+
+### app\routers\admin_auth.py
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Request
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import AuthenticationError, AuthLockoutError
+from app.db.repositories.user_repo import UserRepository
+from app.db.repositories.audit_repo import AuditRepository
+from app.db.session import get_db
+from app.core.audit import audit
+from app.models.schemas.user import AdminLoginSchema, AdminTokenResponse
+from app.services.auth_service import AuthService
+from fastapi import HTTPException, status
+
+router = APIRouter(prefix="/admin/auth", tags=["admin-auth"])
+
+
+@router.post("/login", response_model=AdminTokenResponse)
+async def login(
+    payload: AdminLoginSchema,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> AdminTokenResponse:
+    ip = request.headers.get("X-Forwarded-For", request.client.host if request.client else "0.0.0.0")
+    user_repo = UserRepository(db)
+    audit_repo = AuditRepository(db)
+    service = AuthService(user_repo)
+
+    try:
+        result = await service.login(payload.email, payload.password, payload.totp_code, ip)
+        await audit_repo.write(audit.build_event(
+            event_type="ADMIN_LOGIN",
+            actor_type="AGENT_HUMAIN",
+            actor_id=str(result.user.id),
+            action="admin_login",
+            resource="admin_auth",
+            result="SUCCESS",
+            ip_address=ip,
+        ))
+        return result
+    except AuthLockoutError as exc:
+        await audit_repo.write(audit.build_event(
+            event_type="AUTH_LOCKOUT",
+            actor_type="AGENT_HUMAIN",
+            actor_id=payload.email,
+            action="admin_login",
+            resource="admin_auth",
+            result="FAILURE",
+            ip_address=ip,
+        ))
+        raise HTTPException(
+            status_code=status.HTTP_423_LOCKED,
+            detail={"code": "AUTH_LOCKOUT", "message": exc.message},
+        ) from exc
+    except AuthenticationError as exc:
+        await audit_repo.write(audit.build_event(
+            event_type="AUTH_FAILURE",
+            actor_type="AGENT_HUMAIN",
+            actor_id=payload.email,
+            action="admin_login",
+            resource="admin_auth",
+            result="FAILURE",
+            ip_address=ip,
+        ))
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "AUTH_ERROR", "message": exc.message},
+        ) from exc
+
+### app\routers\admin_conversations.py
+from __future__ import annotations
+
+import uuid
+
+from fastapi import APIRouter, Depends, Query, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.repositories.conversation_repo import ConversationRepository
+from app.db.session import get_db
+from app.models.schemas.conversation import (
+    ConversationDetailSchema,
+    ConversationListResponse,
+)
+from app.routers.dependencies import get_current_user
+from app.models.db.user import User
+from app.core.exceptions import NotFoundError
+
+router = APIRouter(prefix="/admin/conversations", tags=["admin-conversations"])
+
+
+@router.get("", response_model=ConversationListResponse)
+async def list_conversations(
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=20, ge=1, le=100),
+    status: str | None = Query(default=None),
+    channel: str | None = Query(default=None),
+    sentiment: str | None = Query(default=None, alias="sentiment"),
+    search: str | None = Query(default=None, max_length=100),
+    date_from: str | None = Query(default=None),
+    date_to: str | None = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_user),
+) -> ConversationListResponse:
+    repo = ConversationRepository(db)
+    convs, total = await repo.list_paginated(
+        page=page,
+        limit=limit,
+        status=status,
+        channel=channel,
+        sentiment_label=sentiment,
+        search=search,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    from app.models.schemas.conversation import ConversationListItemSchema
+    return ConversationListResponse(
+        items=[ConversationListItemSchema.model_validate(c) for c in convs],
+        total=total,
+        page=page,
+        limit=limit,
+    )
+
+
+@router.get("/{conversation_id}", response_model=ConversationDetailSchema)
+async def get_conversation(
+    conversation_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_user),
+) -> ConversationDetailSchema:
+    repo = ConversationRepository(db)
+    try:
+        conv = await repo.get_by_id(conversation_id, with_messages=True)
+    except NotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail={"code": "NOT_FOUND"})
+    return ConversationDetailSchema.model_validate(conv)
+
+
+@router.post("/{conversation_id}/email/send")
+async def send_email(
+    conversation_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict[str, str]:
+    """Send the auto-generated email after human validation."""
+    from app.db.repositories.audit_repo import AuditRepository
+    from app.core.audit import audit
+    repo = ConversationRepository(db)
+    try:
+        conv = await repo.get_by_id(conversation_id)
+    except NotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+
+    if not conv.email_draft:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail={"message": "Aucun email généré pour cette conversation"})
+
+    # In production: send via SMTP. Here we mark as sent.
+    from datetime import datetime, timezone
+    import sqlalchemy as sa
+    from sqlalchemy import update
+    from app.models.db.conversation import Conversation
+    email_draft = dict(conv.email_draft)
+    email_draft["sent_at"] = datetime.now(timezone.utc).isoformat()
+    email_draft["validated"] = True
+    email_draft["validated_by"] = f"{current_user.prenom} {current_user.nom}"
+    await db.execute(
+        update(Conversation)
+        .where(Conversation.id == conversation_id)
+        .values(email_draft=email_draft)
+    )
+
+    audit_repo = AuditRepository(db)
+    await audit_repo.write(audit.build_event(
+        event_type="EMAIL_SENT",
+        actor_type="AGENT_HUMAIN",
+        actor_id=str(current_user.id),
+        action="send_email",
+        resource=f"conversation:{conversation_id}",
+        result="SUCCESS",
+        ip_address="0.0.0.0",
+        conversation_id=conversation_id,
+    ))
+    return {"status": "sent"}
+
+### app\routers\admin_knowledge.py
+from __future__ import annotations
+
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.repositories.knowledge_repo import KnowledgeRepository
+from app.db.session import get_db
+from app.models.schemas.knowledge import (
+    KnowledgeDocCreate,
+    KnowledgeDocOut,
+    KnowledgeSearchRequest,
+    KnowledgeSearchResponse,
+    Language,
+)
+from app.routers.dependencies import require_role
+from app.services.rag_service import RAGService
+
+router = APIRouter(prefix="/admin/knowledge", tags=["admin-knowledge"])
+
+
+@router.get(
+    "",
+    response_model=list[KnowledgeDocOut],
+    dependencies=[Depends(require_role("ADMIN", "SUPERVISEUR", "AGENT"))],
+)
+async def list_knowledge_docs(
+    intent: str | None = None,
+    language: Language | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+) -> list[KnowledgeDocOut]:
+    docs = await KnowledgeRepository(db).list_docs(
+        intent=intent, language=language, limit=limit, offset=offset
+    )
+    return [KnowledgeDocOut.model_validate(d) for d in docs]
+
+
+@router.post(
+    "",
+    response_model=KnowledgeDocOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_role("ADMIN", "SUPERVISEUR"))],
+)
+async def create_knowledge_doc(
+    payload: KnowledgeDocCreate,
+    db: AsyncSession = Depends(get_db),
+) -> KnowledgeDocOut:
+    """Adds (or, with an existing external_id, updates) a doc on the fly, e.g. a manual
+    correction by an ARS agent. Bulk loads go through scripts/ingest_rag_data.py."""
+    doc_id = await RAGService(db).ingest_document(
+        question=payload.question,
+        answer=payload.answer,
+        source=payload.source,
+        intent=payload.intent,
+        language=payload.language,
+        external_id=payload.external_id,
+        title=payload.title,
+        metadata=payload.metadata,
+    )
+    await db.commit()
+    doc = await KnowledgeRepository(db).get_doc(uuid.UUID(doc_id))
+    if doc is None:  # pragma: no cover - committed one line above
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, "Document non persisté")
+    return KnowledgeDocOut.model_validate(doc)
+
+
+@router.delete(
+    "/{doc_id}",
+    response_class=Response,
+    response_model=None,
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_role("ADMIN"))],
+)
+async def delete_knowledge_doc(
+    doc_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    repo = KnowledgeRepository(db)
+    if await repo.get_doc(doc_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Document introuvable")
+    await repo.delete_doc(doc_id)
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/search",
+    response_model=KnowledgeSearchResponse,
+    dependencies=[Depends(require_role("ADMIN", "SUPERVISEUR", "AGENT"))],
+)
+async def search_knowledge(
+    payload: KnowledgeSearchRequest,
+    db: AsyncSession = Depends(get_db),
+) -> KnowledgeSearchResponse:
+    """Debug/QA endpoint: returns dense, lexical and fused scores for every hit. With
+    no `min_score`, nothing is filtered, so it can be used to calibrate RAG_MIN_SCORE."""
+    return await RAGService(db).search(
+        payload.query,
+        top_k=payload.top_k,
+        intent_filter=payload.intent_filter,
+        min_score=payload.min_score,
+        language=payload.language,
+        answerable_only=payload.answerable_only,
+    )
+
+### app\routers\admin_stats.py
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.repositories.conversation_repo import ConversationRepository
+from app.db.repositories.ticket_repo import TicketRepository
+from app.db.session import get_db
+from app.models.schemas.admin import (
+    DashboardStatsSchema,
+    SentimentDataPointSchema,
+    VolumeDataPointSchema,
+)
+from app.routers.dependencies import get_current_user
+from app.models.db.user import User
+
+router = APIRouter(prefix="/admin/stats", tags=["admin-stats"])
+
+
+@router.get("/dashboard", response_model=DashboardStatsSchema)
+async def dashboard_stats(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_user),
+) -> DashboardStatsSchema:
+    conv_repo = ConversationRepository(db)
+    ticket_repo = TicketRepository(db)
+
+    stats = await conv_repo.get_stats()
+    open_tickets = await ticket_repo.count_open()
+
+    return DashboardStatsSchema(
+        conversations_today=stats["conversations_today"],
+        conversations_active=stats["conversations_active"],
+        resolution_rate=stats["resolution_rate"],
+        escalation_rate=stats["escalation_rate"],
+        avg_response_time_ms=1250.0,  # TODO: compute from messages timestamps
+        avg_sentiment_score=stats["avg_sentiment_score"],
+        tickets_open_count=open_tickets,
+        satisfaction_score=round(((stats["avg_sentiment_score"] + 1) / 2) * 5, 2),
+    )
+
+
+@router.get("/volume", response_model=list[VolumeDataPointSchema])
+async def volume_data(
+    period: Literal["today", "week", "month"] = Query(default="today"),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_user),
+) -> list[VolumeDataPointSchema]:
+    from sqlalchemy import func, case, select, text
+    from app.models.db.conversation import Conversation
+
+    now = datetime.now(timezone.utc)
+    if period == "today":
+        since = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        trunc = "hour"
+    elif period == "week":
+        since = now - timedelta(days=7)
+        trunc = "day"
+    else:
+        since = now - timedelta(days=30)
+        trunc = "day"
+
+    result = await db.execute(
+        select(
+            func.date_trunc(trunc, Conversation.started_at).label("period"),
+            func.count().label("total"),
+            func.sum(case((Conversation.status == "RESOLVED", 1), else_=0)).label("resolved"),
+            func.sum(case((Conversation.status == "ESCALATED", 1), else_=0)).label("escalated"),
+        )
+        .where(Conversation.started_at >= since)
+        .group_by(text("period"))
+        .order_by(text("period"))
+    )
+    rows = result.fetchall()
+    return [
+        VolumeDataPointSchema(
+            hour=row.period.strftime("%H:00") if period == "today" else row.period.strftime("%d %b"),
+            total=row.total,
+            resolved=row.resolved or 0,
+            escalated=row.escalated or 0,
+        )
+        for row in rows
+    ]
+
+
+@router.get("/sentiment", response_model=list[SentimentDataPointSchema])
+async def sentiment_trend(
+    days: int = Query(default=7, ge=1, le=90),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_user),
+) -> list[SentimentDataPointSchema]:
+    from sqlalchemy import func, select, text
+    from app.models.db.conversation import Conversation
+
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    result = await db.execute(
+        select(
+            func.date_trunc("day", Conversation.started_at).label("day"),
+            func.avg(Conversation.sentiment_score).label("avg"),
+        )
+        .where(Conversation.started_at >= since)
+        .group_by(text("day"))
+        .order_by(text("day"))
+    )
+    rows = result.fetchall()
+    return [
+        SentimentDataPointSchema(
+            date=row.day.strftime("%Y-%m-%d"),
+            avg=round(float(row.avg or 0.0), 3),
+        )
+        for row in rows
+    ]
+
+### app\routers\admin_tickets.py
+from __future__ import annotations
+
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.repositories.ticket_repo import TicketRepository
+from app.db.session import get_db
+from app.models.schemas.ticket import TicketListResponse, TicketSchema, TicketUpdateSchema
+from app.routers.dependencies import get_current_user
+from app.models.db.user import User
+from app.core.exceptions import NotFoundError
+
+router = APIRouter(prefix="/admin/tickets", tags=["admin-tickets"])
+
+
+@router.get("", response_model=TicketListResponse)
+async def list_tickets(
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=25, ge=1, le=100),
+    status_filter: str | None = Query(default=None, alias="status"),
+    priority: str | None = Query(default=None),
+    category: str | None = Query(default=None),
+    search: str | None = Query(default=None, max_length=100),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_user),
+) -> TicketListResponse:
+    repo = TicketRepository(db)
+    tickets, total = await repo.list_paginated(
+        page=page,
+        limit=limit,
+        status=status_filter,
+        priority=priority,
+        category=category,
+        search=search,
+    )
+    return TicketListResponse(
+        items=[TicketSchema.model_validate(t) for t in tickets],
+        total=total,
+        page=page,
+        limit=limit,
+    )
+
+
+@router.patch("/{ticket_id}", response_model=TicketSchema)
+async def update_ticket(
+    ticket_id: uuid.UUID,
+    payload: TicketUpdateSchema,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_user),
+) -> TicketSchema:
+    repo = TicketRepository(db)
+    update_data = payload.model_dump(exclude_none=True)
+    if not update_data:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail={"message": "No fields to update"})
+    try:
+        ticket = await repo.update(ticket_id, update_data)
+    except NotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    return TicketSchema.model_validate(ticket)
+
+### app\routers\admin_users.py
+from __future__ import annotations
+
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.security import hash_password
+from app.db.repositories.user_repo import UserRepository
+from app.db.session import get_db
+from app.models.schemas.user import UserCreateSchema, UserSchema, UserUpdateSchema
+from app.routers.dependencies import get_current_user, require_role
+from app.models.db.user import User
+from app.core.exceptions import NotFoundError
+
+router = APIRouter(prefix="/admin/users", tags=["admin-users"])
+
+
+@router.get("", response_model=list[UserSchema])
+async def list_users(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_user),
+) -> list[UserSchema]:
+    repo = UserRepository(db)
+    users = await repo.list_all()
+    return [UserSchema.model_validate(u) for u in users]
+
+
+@router.post("", response_model=UserSchema, status_code=status.HTTP_201_CREATED)
+async def create_user(
+    payload: UserCreateSchema,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("ADMIN")),
+) -> UserSchema:
+    repo = UserRepository(db)
+    existing = await repo.get_by_email(payload.email)
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "EMAIL_ALREADY_EXISTS", "message": "Cet email est déjà utilisé"},
+        )
+    import pyotp
+    totp_secret = pyotp.random_base32()
+    user = await repo.create(
+        nom=payload.nom,
+        prenom=payload.prenom,
+        email=payload.email.lower(),
+        hashed_password=hash_password(payload.password),
+        role=payload.role,
+        totp_secret=totp_secret,
+    )
+    return UserSchema.model_validate(user)
+
+
+@router.patch("/{user_id}", response_model=UserSchema)
+async def update_user(
+    user_id: uuid.UUID,
+    payload: UserUpdateSchema,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role("ADMIN")),
+) -> UserSchema:
+    repo = UserRepository(db)
+    update_data = payload.model_dump(exclude_none=True)
+    if not update_data:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST)
+    try:
+        user = await repo.update(user_id, update_data)
+    except NotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    return UserSchema.model_validate(user)
+
+### app\routers\dependencies.py
+from __future__ import annotations
+
+from fastapi import Depends, Security
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import http_401, http_403
+from app.core.security import decode_access_token
+from app.db.repositories.user_repo import UserRepository
+from app.db.session import get_db
+from app.models.db.user import User
+
+_bearer = HTTPBearer(auto_error=False)
+
+
+async def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Security(_bearer),
+    db: AsyncSession = Depends(get_db),
+) -> User:
+    if credentials is None:
+        raise http_401()
+    try:
+        payload = decode_access_token(credentials.credentials)
+    except Exception:
+        raise http_401()
+
+    import uuid
+    user_repo = UserRepository(db)
+    try:
+        user = await user_repo.get_by_id(uuid.UUID(payload["sub"]))
+    except Exception:
+        raise http_401()
+
+    if not user.active:
+        raise http_401()
+    return user
+
+
+def require_role(*roles: str):  # type: ignore[no-untyped-def]
+    async def _check(user: User = Depends(get_current_user)) -> User:
+        if user.role not in roles:
+            raise http_403()
+        return user
+    return _check
+
+
+AdminUser = Depends(get_current_user)
+SupervisorOrAdmin = Depends(require_role("SUPERVISEUR", "ADMIN"))
+AdminOnly = Depends(require_role("ADMIN"))
+
+### app\routers\health.py
+from __future__ import annotations
+
+from fastapi import APIRouter, Response, status
+from pydantic import BaseModel
+from sqlalchemy import text
+
+from app.core.cache import get_redis
+from app.core.config import settings
+from app.core.logging import get_logger
+from app.db.session import engine
+from app.services.embedding_service import get_embedding_service
+from app.services.stt_service import get_stt_service
+
+router = APIRouter(tags=["health"])
+logger = get_logger(__name__)
+
+_REQUIRED_EXTENSIONS = {"vector", "pg_trgm"}
+
+
+class HealthResponse(BaseModel):
+    status: str
+    database: str
+    redis: str
+    version: str = "1.0.0"
+
+
+class ReadinessResponse(BaseModel):
+    ready: bool
+    checks: dict[str, str]
+    knowledge_docs: int = 0
+
+
+async def _database_ok() -> bool:
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+        return True
+    except Exception as exc:
+        logger.warning("health_database_failed", error=str(exc))
+        return False
+
+
+async def _redis_ok() -> bool:
+    try:
+        redis = await get_redis()
+        await redis.ping()
+        return True
+    except Exception as exc:
+        logger.warning("health_redis_failed", error=str(exc))
+        return False
+
+
+@router.get("/health", response_model=HealthResponse, include_in_schema=False)
+async def health_check() -> HealthResponse:
+    """Liveness + dependency status. Always 200 so the container is not killed
+    because Redis/DB is briefly down; use /ready for traffic decisions."""
+    db_ok, redis_ok = await _database_ok(), await _redis_ok()
+    return HealthResponse(
+        status="ok" if db_ok and redis_ok else "degraded",
+        database="ok" if db_ok else "error",
+        redis="ok" if redis_ok else "error",
+    )
+
+
+@router.get("/ready", response_model=ReadinessResponse, include_in_schema=False)
+async def readiness(response: Response) -> ReadinessResponse:
+    """200 only when the service can actually answer: DB + Redis up, pgvector and
+    pg_trgm installed, knowledge base populated, embedding model loaded."""
+    checks: dict[str, str] = {
+        "database": "error",
+        "extensions": "error",
+        "knowledge_base": "error",
+        "redis": "ok" if await _redis_ok() else "error",
+    }
+    docs = 0
+
+    try:
+        async with engine.connect() as conn:
+            installed = {
+                row[0]
+                for row in await conn.execute(
+                    text("SELECT extname FROM pg_extension WHERE extname IN ('vector','pg_trgm')")
+                )
+            }
+            checks["database"] = "ok"
+            checks["extensions"] = "ok" if installed >= _REQUIRED_EXTENSIONS else "error"
+            docs = int(
+                (
+                    await conn.execute(
+                        text(
+                            "SELECT count(*) FROM knowledge_docs "
+                            "WHERE is_active AND NOT no_response"
+                        )
+                    )
+                ).scalar_one()
+            )
+            checks["knowledge_base"] = "ok" if docs > 0 else "empty"
+    except Exception as exc:
+        logger.warning("readiness_database_failed", error=str(exc))
+
+    embedder = get_embedding_service()
+    if embedder.is_loaded:
+        checks["embedding_model"] = "ok"
+    else:
+        checks["embedding_model"] = "loading" if settings.EMBEDDING_PRELOAD else "lazy"
+
+    stt_service = get_stt_service()
+    checks["stt_model"] = (
+        "ok" if stt_service.is_loaded else ("loading" if settings.STT_PRELOAD else "lazy")
+    )
+
+    ready = all(v in ("ok", "lazy") for v in checks.values())
+    if not ready:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    return ReadinessResponse(ready=ready, checks=checks, knowledge_docs=docs)
+
+### app\routers\metrics_endpoint.py
+from __future__ import annotations
+
+from fastapi import APIRouter, Response
+
+from app.core.metrics import REGISTRY, generate_latest, CONTENT_TYPE_LATEST
+
+router = APIRouter(tags=["observability"])
+
+
+@router.get("/metrics", include_in_schema=False)
+async def prometheus_metrics() -> Response:
+    """Prometheus scrape endpoint — restrict access in production via network rules."""
+    data = generate_latest(REGISTRY)
+    return Response(content=data, media_type=CONTENT_TYPE_LATEST)
+
+### app\models\db\audit_event.py
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import DateTime, String, func
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.db.base import Base
+
+
+class AuditEvent(Base):
+    """Append-only audit log. UPDATE and DELETE are blocked at DB level via rules."""
+
+    __tablename__ = "audit_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
+    event_type: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+    actor_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    actor_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    action: Mapped[str] = mapped_column(String(200), nullable=False)
+    resource: Mapped[str] = mapped_column(String(200), nullable=False)
+    result: Mapped[str] = mapped_column(String(10), nullable=False)
+    ip_address: Mapped[str] = mapped_column(String(45), nullable=False)
+    details: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    hmac_signature: Mapped[str] = mapped_column(String(64), nullable=False)
+
+### app\models\db\base.py
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+
+from sqlalchemy import DateTime, func
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class TimestampMixin:
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=lambda: datetime.now(UTC),
+        nullable=False,
+    )
+
+
+class UUIDPrimaryKey:
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+
+### app\models\db\conversation.py
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, func
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.models.db.base import Base
+
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    channel: Mapped[str] = mapped_column(String(20), nullable=False)
+    assure_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    assure_cin: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    assure_nom: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    session_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="ACTIVE")
+    language: Mapped[str] = mapped_column(String(10), nullable=False, default="fr")
+    sentiment_score: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    sentiment_label: Mapped[str] = mapped_column(String(20), nullable=False, default="NEUTRE")
+    summary: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    email_draft: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    ticket_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    escalation_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    duration_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    auth_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    messages: Mapped[list[Message]] = relationship("Message", back_populates="conversation", cascade="all, delete-orphan", lazy="select")
+
+
+class Message(Base):
+    __tablename__ = "messages"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False, index=True)
+    role: Mapped[str] = mapped_column(String(20), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    tool_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    tool_result: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    tokens_used: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    conversation: Mapped[Conversation] = relationship("Conversation", back_populates="messages")
+
+### app\models\db\knowledge_doc.py
+from __future__ import annotations
+
+import uuid
+
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    false,
+)
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.models.db.base import Base, TimestampMixin
+
+# Fixed at schema level (migration 003). Changing the embedding model to another
+# dimension requires a new migration (ALTER COLUMN ... TYPE vector(N)) + re-ingestion,
+# which is why this is NOT driven by app.core.config. EmbeddingService verifies that
+# the loaded model matches this value.
+EMBEDDING_DIM = 1024
+
+LANGUAGES = ("fr", "tn")  # fr = French, tn = Tunisian Darija
+
+
+class KnowledgeDoc(Base, TimestampMixin):
+    """One ARS knowledge entry: a complaint/request (question) and its official
+    response (answer), for one language. For the ARS Excel: one doc per row × language."""
+
+    __tablename__ = "knowledge_docs"
+    __table_args__ = (
+        CheckConstraint(
+            "language IS NULL OR language IN ('fr', 'tn')",
+            name="ck_knowledge_docs_language",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+
+    # Stable ID from the data pipeline — idempotency key for (re-)ingestion.
+    external_id: Mapped[str | None] = mapped_column(
+        String(64), unique=True, index=True, nullable=True
+    )
+    row_no: Mapped[int | None] = mapped_column(Integer, index=True, nullable=True)
+
+    source: Mapped[str] = mapped_column(String(128), nullable=False)
+    intent: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    language: Mapped[str | None] = mapped_column(String(8), index=True, nullable=True)
+
+    title: Mapped[str | None] = mapped_column(Text, nullable=True)
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    response_title: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Empty string when ARS provided no response (see no_response).
+    answer: Mapped[str] = mapped_column(Text, nullable=False)
+
+    # Rows with identical content share a hash → used to dedupe search results.
+    content_hash: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    # sha256 of everything that affects the stored/embedded content + embedding model.
+    ingest_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    has_audio: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
+    no_response: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
+
+    metadata_: Mapped[dict | None] = mapped_column("metadata", JSON, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    chunks: Mapped[list[KnowledgeChunk]] = relationship(
+        back_populates="doc", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+    def __repr__(self) -> str:  # pragma: no cover
+        return (
+            f"<KnowledgeDoc id={self.id} external_id={self.external_id} "
+            f"lang={self.language} intent={self.intent}>"
+        )
+
+
+class KnowledgeChunk(Base):
+    """Indexed text + embedding of a KnowledgeDoc. The ARS entries are short, so there
+    is exactly one chunk per doc; the table stays to support longer documents later."""
+
+    __tablename__ = "knowledge_chunks"
+    __table_args__ = (
+        Index(
+            "ix_knowledge_chunks_search_text_trgm",
+            "search_text",
+            postgresql_using="gin",
+            postgresql_ops={"search_text": "gin_trgm_ops"},
+        ),
+        Index(
+            "ix_knowledge_chunks_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_with={"m": 16, "ef_construction": 64},
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    doc_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("knowledge_docs.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    chunk_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # Text that was embedded (original casing/accents).
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    # normalize_for_search(content) — the lexical (pg_trgm) side of the hybrid search.
+    search_text: Mapped[str] = mapped_column(Text, nullable=False)
+    embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM), nullable=False)
+    embedding_model: Mapped[str] = mapped_column(String(64), nullable=False)
+    token_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    doc: Mapped[KnowledgeDoc] = relationship(back_populates="chunks")
+
+    def __repr__(self) -> str:  # pragma: no cover
+        return f"<KnowledgeChunk id={self.id} doc_id={self.doc_id} idx={self.chunk_index}>"
+
+### app\models\db\ticket.py
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import DateTime, ForeignKey, String, Text, func
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.db.base import Base
+
+
+class Ticket(Base):
+    __tablename__ = "tickets"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    crm_id: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="SET NULL"), nullable=True)
+    assure_cin: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    assure_nom_complet: Mapped[str] = mapped_column(String(200), nullable=False)
+    category: Mapped[str] = mapped_column(String(30), nullable=False)
+    priority: Mapped[str] = mapped_column(String(10), nullable=False, default="MEDIUM")
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="NOUVEAU")
+    subject: Mapped[str] = mapped_column(String(500), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    email_draft: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    assigned_to: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+### app\models\db\user.py
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import Boolean, DateTime, Integer, String, func
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.db.base import Base
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    nom: Mapped[str] = mapped_column(String(100), nullable=False)
+    prenom: Mapped[str] = mapped_column(String(100), nullable=False)
+    email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
+    hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
+    totp_secret: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    role: Mapped[str] = mapped_column(String(20), nullable=False, default="AGENT")
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    failed_login_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+### app\models\schemas\admin.py
+from __future__ import annotations
+
+from pydantic import BaseModel
+
+
+class DashboardStatsSchema(BaseModel):
+    conversations_today: int
+    conversations_active: int
+    resolution_rate: float
+    escalation_rate: float
+    avg_response_time_ms: float
+    avg_sentiment_score: float
+    tickets_open_count: int
+    satisfaction_score: float
+
+
+class VolumeDataPointSchema(BaseModel):
+    hour: str
+    total: int
+    resolved: int
+    escalated: int
+
+
+class SentimentDataPointSchema(BaseModel):
+    date: str
+    avg: float
+
+
+class AuditEventSchema(BaseModel):
+    id: str
+    timestamp: str
+    event_type: str
+    actor_type: str
+    actor_id: str
+    conversation_id: str | None = None
+    action: str
+    resource: str
+    result: str
+    ip_address: str
+
+    model_config = {"from_attributes": True}
+
+
+class AuditEventListResponse(BaseModel):
+    items: list[AuditEventSchema]
+    total: int
+
+### app\models\schemas\conversation.py
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+Channel = Literal["CHAT_WEB", "VOIP"]
+ConversationStatus = Literal["ACTIVE", "RESOLVED", "ESCALATED", "ABANDONED"]
+MessageRole = Literal["user", "assistant", "system", "tool"]
+SentimentLabel = Literal["SATISFAIT", "NEUTRE", "INSATISFAIT"]
+Language = Literal["fr", "ar-TN"]
+
+
+class MessageSchema(BaseModel):
+    id: UUID
+    conversation_id: UUID
+    role: MessageRole
+    content: str
+    tool_name: str | None = None
+    tool_result: dict[str, Any] | None = None
+    tokens_used: int | None = None
+    timestamp: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class ConversationSummarySchema(BaseModel):
+    assure_identifiant: str
+    date_heure: datetime
+    canal: Channel
+    motif_principal: str
+    motifs_secondaires: list[str] = Field(default_factory=list)
+    actions_effectuees: list[str] = Field(default_factory=list)
+    resultat: Literal["RESOLU", "ESCALADE", "ABANDONNE"]
+    ticket_reference: str | None = None
+    points_attention: list[str] = Field(default_factory=list)
+    sentiment_final: SentimentLabel
+
+
+class EmailDraftSchema(BaseModel):
+    subject: str
+    to: list[str]
+    cc: list[str] = Field(default_factory=list)
+    body: str
+    actions_requises: list[str] = Field(default_factory=list)
+    generated_at: datetime
+    validated: bool = False
+    validated_by: str | None = None
+    sent_at: datetime | None = None
+
+
+class ConversationListItemSchema(BaseModel):
+    id: UUID
+    channel: Channel
+    assure_id: str | None = None
+    assure_cin: str | None = None
+    assure_nom: str | None = None
+    status: ConversationStatus
+    language: Language
+    sentiment_score: float
+    sentiment_label: SentimentLabel
+    ticket_id: str | None = None
+    duration_seconds: int
+    escalation_reason: str | None = None
+    started_at: datetime
+    ended_at: datetime | None = None
+
+    model_config = {"from_attributes": True}
+
+
+class ConversationDetailSchema(ConversationListItemSchema):
+    messages: list[MessageSchema] = Field(default_factory=list)
+    summary: ConversationSummarySchema | None = None
+    email_draft: EmailDraftSchema | None = None
+
+
+class ConversationListResponse(BaseModel):
+    items: list[ConversationListItemSchema]
+    total: int
+    page: int
+    limit: int
+
+
+# WebSocket event schemas
+class WSIncomingMessage(BaseModel):
+    type: Literal["message", "close"]
+    content: str = ""
+
+    @field_validator("content")
+    @classmethod
+    def sanitize_content(cls, v: str) -> str:
+        return v.replace("\x00", "").strip()[:4000]
+
+    @model_validator(mode="after")
+    def message_needs_content(self) -> "WSIncomingMessage":
+        if self.type == "message" and not self.content:
+            raise ValueError("content ne peut pas être vide")
+        return self
+
+
+class WSOutgoingMessage(BaseModel):
+    type: Literal["session", "message", "typing", "sentiment", "error", "conversation_closed"]
+    data: dict[str, Any]
+
+### app\models\schemas\knowledge.py
+from __future__ import annotations
+
+import hashlib
+import json
+import uuid
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+Language = Literal["fr", "tn"]
+
+
+class KnowledgeDocCreate(BaseModel):
+    external_id: str | None = Field(default=None, max_length=64)
+    source: str = Field(min_length=1, max_length=128)
+    intent: str | None = Field(default=None, max_length=64)
+    language: Language | None = None
+    title: str | None = Field(default=None, max_length=1000)
+    question: str = Field(min_length=1, max_length=4000)
+    answer: str = Field(min_length=1, max_length=8000)
+    metadata: dict[str, Any] | None = None
+
+
+class KnowledgeDocOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    external_id: str | None = None
+    row_no: int | None = None
+    source: str
+    intent: str | None = None
+    language: str | None = None
+    title: str | None = None
+    question: str
+    response_title: str | None = None
+    answer: str
+    has_audio: bool
+    no_response: bool
+    is_active: bool
+    created_at: datetime
+
+
+class KnowledgeSearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=2000)
+    top_k: int = Field(default=5, ge=1, le=20)
+    intent_filter: str | None = None
+    language: Language | None = None
+    min_score: float | None = Field(default=None, ge=0.0, le=1.0)
+    answerable_only: bool = False
+
+
+class KnowledgeSearchResult(BaseModel):
+    doc_id: uuid.UUID
+    chunk_id: uuid.UUID
+    external_id: str | None = None
+    row_no: int | None = None
+    content: str
+    title: str | None = None
+    question: str
+    response_title: str | None = None
+    answer: str
+    intent: str | None = None
+    language: str | None = None
+    no_response: bool
+    score: float  # fused hybrid score in [0, 1]
+    dense_score: float
+    lexical_score: float
+
+
+class KnowledgeSearchResponse(BaseModel):
+    query: str
+    results: list[KnowledgeSearchResult]
+    took_ms: float
+
+
+class KnowledgeIngestRecord(BaseModel):
+    """Normalised input of the ingestion pipeline (one doc, one language)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    external_id: str | None = Field(default=None, max_length=64)
+    row_no: int | None = None
+    source: str = Field(min_length=1, max_length=128)
+    language: Language | None = None
+    intent: str | None = Field(default=None, max_length=64)
+    title: str | None = None
+    question: str = Field(min_length=1)
+    response_title: str | None = None
+    answer: str = ""
+    # Text that gets embedded and indexed lexically.
+    embed_text: str = Field(min_length=1)
+    content_hash: str | None = Field(default=None, max_length=64)
+    has_audio: bool = False
+    no_response: bool = False
+    metadata: dict[str, Any] | None = None
+
+    def fingerprint(self, embedding_model: str) -> str:
+        """Hash of everything stored for this record + the embedding model. Same hash
+        ⇒ nothing to re-embed or rewrite."""
+        payload = self.model_dump(mode="json")
+        payload["embedding_model"] = embedding_model
+        encoded = json.dumps(
+            payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")
+        )
+        return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+### app\models\schemas\ticket.py
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+TicketCategory = Literal["RECLAMATION", "INFORMATION", "ELIGIBILITE", "TECHNIQUE", "AUTRE"]
+TicketPriority = Literal["LOW", "MEDIUM", "HIGH", "URGENT"]
+TicketStatus = Literal["NOUVEAU", "EN_COURS", "EN_ATTENTE_VALIDATION", "RESOLU", "FERME"]
+
+
+class TicketSchema(BaseModel):
+    id: UUID
+    crm_id: str | None = None
+    conversation_id: UUID | None = None
+    assure_cin: str
+    assure_nom_complet: str
+    category: TicketCategory
+    priority: TicketPriority
+    status: TicketStatus
+    subject: str
+    description: str
+    email_draft: dict[str, Any] | None = None
+    assigned_to: UUID | None = None
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class TicketUpdateSchema(BaseModel):
+    status: TicketStatus | None = None
+    priority: TicketPriority | None = None
+    assigned_to: UUID | None = None
+
+
+class TicketListResponse(BaseModel):
+    items: list[TicketSchema]
+    total: int
+    page: int
+    limit: int
+
+### app\models\schemas\user.py
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+UserRole = Literal["AGENT", "SUPERVISEUR", "ADMIN"]
+
+
+class UserSchema(BaseModel):
+    id: UUID
+    nom: str
+    prenom: str
+    email: EmailStr
+    role: UserRole
+    active: bool
+    last_login_at: datetime | None = None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class UserCreateSchema(BaseModel):
+    nom: str = Field(min_length=1, max_length=100)
+    prenom: str = Field(min_length=1, max_length=100)
+    email: EmailStr
+    password: str = Field(min_length=12)
+    role: UserRole = "AGENT"
+    active: bool = True
+
+    @field_validator("password")
+    @classmethod
+    def validate_password_strength(cls, v: str) -> str:
+        if not any(c.isupper() for c in v):
+            raise ValueError("Password must contain at least one uppercase letter")
+        if not any(c.isdigit() for c in v):
+            raise ValueError("Password must contain at least one digit")
+        if not any(c in "!@#$%^&*()_+-=[]{}|;':\",./<>?" for c in v):
+            raise ValueError("Password must contain at least one special character")
+        return v
+
+
+class UserUpdateSchema(BaseModel):
+    nom: str | None = Field(default=None, min_length=1, max_length=100)
+    prenom: str | None = Field(default=None, min_length=1, max_length=100)
+    role: UserRole | None = None
+    active: bool | None = None
+
+
+class AdminLoginSchema(BaseModel):
+    email: EmailStr
+    password: str
+    totp_code: str = Field(pattern=r"^\d{6}$")
+
+
+class AdminTokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserSchema
+
+### app\core\audit.py
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from typing import Any
+from uuid import UUID
+
+import structlog
+
+from app.core.security import sign_audit_event
+
+logger = structlog.get_logger(__name__)
+
+
+class AuditLogger:
+    """
+    Write audit events. This class is intentionally synchronous-first
+    and is called from async context via the repo.
+    All events are HMAC-signed before insertion.
+    """
+
+    @staticmethod
+    def build_event(
+        event_type: str,
+        actor_type: str,
+        actor_id: str,
+        action: str,
+        resource: str,
+        result: str,
+        ip_address: str,
+        conversation_id: str | UUID | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        import uuid as _uuid
+
+        event_id = str(_uuid.uuid4())
+        timestamp = datetime.now(timezone.utc).isoformat()
+        details_str = json.dumps(details or {}, default=str)
+
+        signature = sign_audit_event(event_id, timestamp, event_type, details_str)
+
+        return {
+            "id": event_id,
+            "timestamp": timestamp,
+            "event_type": event_type,
+            "actor_type": actor_type,
+            "actor_id": str(actor_id),
+            "conversation_id": str(conversation_id) if conversation_id else None,
+            "action": action,
+            "resource": resource,
+            "result": result,
+            "ip_address": ip_address,
+            "details": details or {},
+            "hmac_signature": signature,
+        }
+
+
+# Singleton instance
+audit = AuditLogger()
+
+### app\core\cache.py
+from __future__ import annotations
+
+import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Any
+
+import redis.asyncio as aioredis
+
+from app.core.config import settings
+from app.core.exceptions import RateLimitError
+from app.core.logging import get_logger
+
+logger = get_logger(__name__)
+
+_redis: aioredis.Redis | None = None
+
+
+async def get_redis() -> aioredis.Redis:
+    global _redis
+    if _redis is None:
+        _redis = aioredis.from_url(
+            settings.REDIS_URL,
+            encoding="utf-8",
+            decode_responses=True,
+            socket_timeout=3.0,
+            socket_connect_timeout=3.0,
+            retry_on_timeout=True,
+            health_check_interval=30,
+        )
+    return _redis
+
+
+async def close_redis() -> None:
+    global _redis
+    if _redis:
+        await _redis.aclose()
+        _redis = None
+
+
+# ── Session state (conversation orchestrator) ─────────────────────────────────
+
+async def get_session(session_id: str) -> dict[str, Any] | None:
+    r = await get_redis()
+    raw = await r.get(f"session:{session_id}")
+    if raw is None:
+        return None
+    data: dict[str, Any] = json.loads(raw)
+    return data
+
+
+async def set_session(session_id: str, data: dict[str, Any], ttl: int | None = None) -> None:
+    r = await get_redis()
+    ttl = ttl or settings.REDIS_SESSION_TTL_SECONDS
+    await r.setex(f"session:{session_id}", ttl, json.dumps(data, default=str))
+
+
+async def delete_session(session_id: str) -> None:
+    r = await get_redis()
+    await r.delete(f"session:{session_id}")
+
+
+async def extend_session_ttl(session_id: str) -> None:
+    r = await get_redis()
+    await r.expire(f"session:{session_id}", settings.REDIS_SESSION_TTL_SECONDS)
+
+
+@asynccontextmanager
+async def session_lock(
+    session_id: str, timeout: int = 90, wait: float = 10.0
+) -> AsyncIterator[None]:
+    """Serialises turns of one session. Raises RateLimitError if the previous
+    turn is still running after `wait` seconds."""
+    r = await get_redis()
+    lock = r.lock(f"lock:session:{session_id}", timeout=timeout, blocking_timeout=wait)
+    if not await lock.acquire():
+        raise RateLimitError()
+    try:
+        yield
+    finally:
+        try:
+            await lock.release()
+        except Exception as exc:  # lock expired mid-turn
+            logger.warning("session_lock_release_failed", error=str(exc))
+
+
+# ── OTP store ────────────────────────────────────────────────────────────────
+
+async def store_otp(session_id: str, otp: str) -> None:
+    r = await get_redis()
+    key = f"otp:{session_id}"
+    await r.setex(key, settings.SMS_OTP_EXPIRE_SECONDS, otp)
+
+
+async def verify_and_consume_otp(session_id: str, provided: str) -> bool:
+    r = await get_redis()
+    key = f"otp:{session_id}"
+    stored = await r.get(key)
+    if stored is None:
+        return False
+    # Constant-time comparison
+    import hmac as _hmac
+    valid = _hmac.compare_digest(stored.strip(), provided.strip())
+    if valid:
+        await r.delete(key)
+    return valid
+
+
+# ── Generic cache ────────────────────────────────────────────────────────────
+
+async def cache_get(key: str) -> Any | None:
+    r = await get_redis()
+    raw = await r.get(f"cache:{key}")
+    if raw is None:
+        return None
+    return json.loads(raw)
+
+
+async def cache_set(key: str, value: Any, ttl: int | None = None) -> None:
+    r = await get_redis()
+    ttl = ttl or settings.REDIS_CACHE_TTL_SECONDS
+    await r.setex(f"cache:{key}", ttl, json.dumps(value, default=str))
+
+
+async def cache_delete(key: str) -> None:
+    r = await get_redis()
+    await r.delete(f"cache:{key}")
+
+
+# ── Auth lockout ─────────────────────────────────────────────────────────────
+
+async def get_auth_attempts(key: str) -> int:
+    r = await get_redis()
+    val = await r.get(f"auth_attempts:{key}")
+    return int(val) if val else 0
+
+
+async def increment_auth_attempts(key: str) -> int:
+    r = await get_redis()
+    pipe = r.pipeline()
+    pipe.incr(f"auth_attempts:{key}")
+    pipe.expire(f"auth_attempts:{key}", settings.AUTH_LOCKOUT_DURATION_SECONDS)
+    results = await pipe.execute()
+    count: int = results[0]
+    return count
+
+
+async def clear_auth_attempts(key: str) -> None:
+    r = await get_redis()
+    await r.delete(f"auth_attempts:{key}")
+
+
+async def is_locked_out(key: str) -> tuple[bool, int]:
+    attempts = await get_auth_attempts(key)
+    if attempts >= settings.AUTH_MAX_ATTEMPTS:
+        r = await get_redis()
+        ttl: int = await r.ttl(f"auth_attempts:{key}")
+        return True, max(ttl, 0)
+    return False, 0
+
+
+# ── Pub/Sub for admin dashboard live feed ────────────────────────────────────
+
+async def publish_event(channel: str, data: dict[str, Any]) -> None:
+    try:
+        r = await get_redis()
+        await r.publish(channel, json.dumps(data, default=str))
+    except Exception as exc:
+        logger.warning("redis_publish_failed", channel=channel, error=str(exc))
+
+### app\core\circuit_breaker.py
+from __future__ import annotations
+
+import asyncio
+import time
+from collections.abc import Callable
+from enum import Enum
+from typing import Any
+
+from app.core.exceptions import CircuitOpenError
+from app.core.logging import get_logger
+
+logger = get_logger(__name__)
+
+
+class CircuitState(str, Enum):
+    CLOSED = "CLOSED"        # Normal operation
+    OPEN = "OPEN"            # Failing — reject calls
+    HALF_OPEN = "HALF_OPEN"  # Probing whether the service recovered
+
+
+class CircuitBreaker:
+    """
+    Async circuit breaker.
+
+    - CLOSED: calls pass; `failure_threshold` consecutive failures open the circuit.
+    - OPEN: calls are rejected with `CircuitOpenError` until `reset_timeout` elapsed.
+    - HALF_OPEN: ONE probe call at a time is allowed; `success_threshold` consecutive
+      successful probes close the circuit, any failed probe re-opens it immediately.
+
+    Exceptions listed in `ignored_exceptions` (e.g. client-side 4xx errors) neither
+    count as failures nor as successes.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        failure_threshold: int = 3,
+        reset_timeout: float = 30.0,
+        success_threshold: int = 2,
+        ignored_exceptions: tuple[type[BaseException], ...] = (),
+        open_error: Callable[[], Exception] | None = None,
+    ) -> None:
+        self.name = name
+        self.failure_threshold = failure_threshold
+        self.reset_timeout = reset_timeout
+        self.success_threshold = success_threshold
+        self.ignored_exceptions = ignored_exceptions
+        self._open_error = open_error or (lambda: CircuitOpenError(self.name))
+
+        self._state = CircuitState.CLOSED
+        self._failure_count = 0
+        self._success_count = 0
+        self._last_failure_time: float | None = None
+        self._probe_in_flight = False
+        self._lock = asyncio.Lock()
+
+    @property
+    def state(self) -> CircuitState:
+        return self._state
+
+    @property
+    def is_open(self) -> bool:
+        return self._state == CircuitState.OPEN
+
+    async def _before_call(self) -> bool:
+        """Returns True when this call is a half-open probe."""
+        async with self._lock:
+            if self._state == CircuitState.OPEN:
+                elapsed_ok = (
+                    self._last_failure_time is not None
+                    and time.monotonic() - self._last_failure_time >= self.reset_timeout
+                )
+                if not elapsed_ok:
+                    raise self._open_error()
+                self._state = CircuitState.HALF_OPEN
+                self._success_count = 0
+                self._probe_in_flight = False
+                logger.info("circuit_breaker_half_open", service=self.name)
+
+            if self._state == CircuitState.HALF_OPEN:
+                if self._probe_in_flight:
+                    raise self._open_error()
+                self._probe_in_flight = True
+                return True
+            return False
+
+    async def _on_success(self, was_probe: bool) -> None:
+        async with self._lock:
+            if was_probe:
+                self._probe_in_flight = False
+                self._success_count += 1
+                if self._success_count >= self.success_threshold:
+                    self._state = CircuitState.CLOSED
+                    self._failure_count = 0
+                    logger.info("circuit_breaker_closed", service=self.name)
+            elif self._state == CircuitState.CLOSED:
+                self._failure_count = 0
+
+    async def _on_failure(self, exc: BaseException, was_probe: bool) -> None:
+        async with self._lock:
+            self._last_failure_time = time.monotonic()
+            if was_probe:
+                self._probe_in_flight = False
+                self._state = CircuitState.OPEN
+                logger.error(
+                    "circuit_breaker_reopened", service=self.name, error=str(exc)
+                )
+                return
+            self._failure_count += 1
+            if (
+                self._state == CircuitState.CLOSED
+                and self._failure_count >= self.failure_threshold
+            ):
+                self._state = CircuitState.OPEN
+                logger.error(
+                    "circuit_breaker_opened",
+                    service=self.name,
+                    failures=self._failure_count,
+                    error=str(exc),
+                )
+
+    async def _release_probe(self) -> None:
+        async with self._lock:
+            self._probe_in_flight = False
+
+    async def call(self, func: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+        was_probe = await self._before_call()
+        settled = False
+        try:
+            result = await func(*args, **kwargs)
+        except self.ignored_exceptions:
+            await self._release_probe()
+            settled = True
+            raise
+        except Exception as exc:
+            await self._on_failure(exc, was_probe)
+            settled = True
+            raise
+        else:
+            await self._on_success(was_probe)
+            settled = True
+            return result
+        finally:
+            # Cancellation (BaseException) must not leave a probe slot occupied.
+            if was_probe and not settled:
+                await self._release_probe()
+
+
+# Registry of circuit breakers
+_breakers: dict[str, CircuitBreaker] = {}
+
+
+def get_breaker(
+    name: str,
+    failure_threshold: int = 3,
+    reset_timeout: float = 30.0,
+    success_threshold: int = 2,
+) -> CircuitBreaker:
+    if name not in _breakers:
+        _breakers[name] = CircuitBreaker(
+            name=name,
+            failure_threshold=failure_threshold,
+            reset_timeout=reset_timeout,
+            success_threshold=success_threshold,
+        )
+    return _breakers[name]
+
+### app\core\config.py
+from __future__ import annotations
+
+import json
+from functools import lru_cache
+from typing import Literal, Self
+
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_DEFAULT_ORIGINS = ["http://localhost:3000"]
+_SECRET_MIN_LENGTH = 32
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    # ── Application ──────────────────────────────────────────────────────────
+    APP_ENV: Literal["development", "staging", "production"] = "development"
+    APP_DEBUG: bool = False
+    APP_SECRET_KEY: str
+    # `str | list[str]` on purpose: pydantic-settings would otherwise JSON-decode the
+    # env value before our validator and reject comma-separated lists.
+    ALLOWED_ORIGINS: str | list[str] = "http://localhost:3000"
+
+    @field_validator("ALLOWED_ORIGINS", mode="before")
+    @classmethod
+    def _parse_origins(cls, value: object) -> list[str]:
+        if value is None:
+            return list(_DEFAULT_ORIGINS)
+        if isinstance(value, (list, tuple, set)):
+            items = [str(item).strip() for item in value]
+        elif isinstance(value, str):
+            raw = value.strip()
+            if raw.startswith("["):
+                try:
+                    parsed = json.loads(raw)
+                except json.JSONDecodeError as exc:
+                    raise ValueError("ALLOWED_ORIGINS: JSON invalide") from exc
+                if not isinstance(parsed, list):
+                    raise ValueError("ALLOWED_ORIGINS: une liste JSON est attendue")
+                items = [str(item).strip() for item in parsed]
+            else:
+                items = [part.strip() for part in raw.split(",")]
+        else:
+            raise ValueError("ALLOWED_ORIGINS doit être une liste ou une chaîne")
+        origins = [item for item in items if item]
+        return origins or list(_DEFAULT_ORIGINS)
+
+    # ── Database ─────────────────────────────────────────────────────────────
+    DATABASE_URL: str
+    DATABASE_POOL_SIZE: int = Field(default=10, ge=1, le=100)
+    DATABASE_MAX_OVERFLOW: int = Field(default=20, ge=0, le=200)
+
+    @field_validator("DATABASE_URL")
+    @classmethod
+    def _require_asyncpg_postgres(cls, value: str) -> str:
+        if not value.startswith("postgresql+asyncpg://"):
+            raise ValueError(
+                "DATABASE_URL doit commencer par 'postgresql+asyncpg://' "
+                "(PostgreSQL 16 + pgvector + pg_trgm est requis, SQLite n'est plus supporté)"
+            )
+        return value
+
+    # ── Redis ────────────────────────────────────────────────────────────────
+    REDIS_URL: str = "redis://localhost:6379/0"
+    REDIS_SESSION_TTL_SECONDS: int = 1800
+    REDIS_CACHE_TTL_SECONDS: int = 300
+
+    # ── JWT ──────────────────────────────────────────────────────────────────
+    JWT_SECRET_KEY: str
+    JWT_ALGORITHM: str = "HS256"
+    JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+
+    # ── LLM ──────────────────────────────────────────────────────────────────
+    ANTHROPIC_API_KEY: str = ""
+    OPENAI_API_KEY: str = ""
+    LLM_PRIMARY: Literal["claude", "openai"] = "claude"
+    LLM_FALLBACK: Literal["claude", "openai", "none"] = "openai"
+    LLM_MODEL_CLAUDE: str = "claude-sonnet-5-5"
+    LLM_MODEL_CLAUDE_FAST: str = "claude-haiku-5-5"  # sentiment / classification
+    LLM_MODEL_OPENAI: str = "gpt-4o"
+    LLM_MODEL_OPENAI_FAST: str = "gpt-4o-mini"
+    LLM_MAX_TOKENS: int = Field(default=1024, ge=64, le=8192)
+    LLM_TIMEOUT_SECONDS: float = Field(default=20.0, gt=0, le=120)
+    LLM_MAX_RETRIES: int = Field(default=2, ge=0, le=5)  # SDK-level (429/5xx/network)
+    LLM_REPLY_MAX_TOKENS: int = Field(default=400, ge=64, le=2048)  # short voice replies
+    LLM_MAX_TOOL_ROUNDS: int = Field(default=4, ge=1, le=8)
+    CONVERSATION_MAX_USER_TURNS: int = Field(default=40, ge=5, le=200)
+    CONVERSATION_MAX_INPUT_CHARS: int = Field(default=1000, ge=100, le=4000)
+    LLM_TEMPERATURE_RESPONSE: float = 0.3
+    LLM_TEMPERATURE_SUMMARY: float = 0.2
+
+    # ── TTS (ElevenLabs, cloned voice) ────────────────────────────────────────
+    ELEVENLABS_API_KEY: str = ""
+    ELEVENLABS_VOICE_ID: str = ""
+    ELEVENLABS_MODEL_ID: str = "eleven_v4_turbo"
+    ELEVENLABS_BASE_URL: str = "https://api.elevenlabs.io"
+    ELEVENLABS_OUTPUT_FORMAT: Literal[
+        "mp3_44100_128", "pcm_16000", "pcm_22050", "pcm_24000", "ulaw_8000"
+    ] = "mp3_44100_128"
+    TTS_STABILITY: float = Field(default=0.5, ge=0.0, le=1.0)
+    TTS_SIMILARITY_BOOST: float = Field(default=0.8, ge=0.0, le=1.0)
+    TTS_STYLE: float = Field(default=0.0, ge=0.0, le=1.0)
+    TTS_USE_SPEAKER_BOOST: bool = True
+    TTS_TIMEOUT_SECONDS: float = Field(default=20.0, ge=2.0, le=120.0)
+    TTS_MAX_CHARS: int = Field(default=1200, ge=50, le=5000)
+    TTS_CACHE_TTL_SECONDS: int = Field(default=604_800, ge=60)
+
+    # ── Voice WebSocket ──────────────────────────────────────────────────────
+    VOICE_MAX_UTTERANCE_BYTES: int = Field(default=3_000_000, ge=50_000, le=20_000_000)
+    VOICE_IDLE_TIMEOUT_SECONDS: int = Field(default=120, ge=10, le=900)
+    VOICE_MAX_TURNS_PER_MINUTE: int = Field(default=12, ge=1, le=120)
+    VOICE_TTS_CONCURRENCY: int = Field(default=3, ge=1, le=8)
+
+    # ── STT (faster-whisper, fine-tuned whisper-small converted to CTranslate2) ──
+    WHISPER_MODEL_PATH: str = "/models/whisper-ars-ct2"
+    WHISPER_DEVICE: Literal["auto", "cpu", "cuda"] = "auto"
+    # auto selects float16 on GPU and int8 on CPU.
+    WHISPER_COMPUTE_TYPE: Literal[
+        "auto", "float16", "int8_float16", "int8", "float32"
+    ] = "auto"
+    WHISPER_BEAM_SIZE: int = Field(default=5, ge=1, le=10)
+    STT_VAD_FILTER: bool = True
+    STT_PRELOAD: bool = True
+    STT_MAX_AUDIO_SECONDS: int = Field(default=60, ge=5, le=300)
+    STT_MAX_UPLOAD_BYTES: int = Field(default=10_000_000, ge=100_000, le=50_000_000)
+
+    # ── DigiHealth (out of scope; removed in step 4) ─────────────────────────
+    DIGIHEALTH_BASE_URL: str = "https://mock.digihealth.local/v1"
+    DIGIHEALTH_CLIENT_ID: str = ""
+    DIGIHEALTH_CLIENT_SECRET: str = ""
+    DIGIHEALTH_TIMEOUT_SECONDS: float = 8.0
+    DIGIHEALTH_CIRCUIT_BREAKER_THRESHOLD: int = 3
+
+    # ── CRM ──────────────────────────────────────────────────────────────────
+    CRM_BASE_URL: str = "https://mock.crm.local/api"
+    CRM_API_KEY: str = ""
+    CRM_TIMEOUT_SECONDS: float = 5.0
+
+    # ── SMS ──────────────────────────────────────────────────────────────────
+    SMS_GATEWAY_URL: str = "https://mock.sms.local/send"
+    SMS_GATEWAY_API_KEY: str = ""
+    SMS_OTP_EXPIRE_SECONDS: int = 300
+    SMS_OTP_MAX_ATTEMPTS: int = 3
+
+    # ── Email ────────────────────────────────────────────────────────────────
+    SMTP_HOST: str = "localhost"
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM: str = "Agent IA ARS <agent-ia@ars.tn>"
+    SMTP_TLS: bool = True
+
+    # ── Celery ───────────────────────────────────────────────────────────────
+    CELERY_BROKER_URL: str = "redis://localhost:6379/1"
+    CELERY_RESULT_BACKEND: str = "redis://localhost:6379/2"
+
+    # ── Observability ────────────────────────────────────────────────────────
+    SENTRY_DSN: str = ""
+    OTEL_ENDPOINT: str = ""
+    LOG_LEVEL: str = "INFO"
+
+    # ── Embeddings (BGE-M3, local) ───────────────────────────────────────────
+    EMBEDDING_MODEL: str = "BAAI/bge-m3"
+    # Fixed by the DB schema (vector(1024)); verified against the loaded model.
+    EMBEDDING_DIM: int = 1024
+    EMBEDDING_DEVICE: Literal["auto", "cpu", "cuda"] = "auto"
+    EMBEDDING_BATCH_SIZE: int = Field(default=16, ge=1, le=256)
+    EMBEDDING_MAX_SEQ_LENGTH: int = Field(default=512, ge=32, le=8192)
+    EMBEDDING_PRELOAD: bool = True
+    EMBEDDING_CACHE_DIR: str = ""
+
+    # ── RAG (hybrid search) ──────────────────────────────────────────────────
+    RAG_TOP_K: int = Field(default=5, ge=1, le=20)
+    RAG_CANDIDATES: int = Field(default=40, ge=10, le=200)
+    RAG_DENSE_WEIGHT: float = Field(default=0.7, ge=0.0, le=1.0)
+    RAG_LEXICAL_WEIGHT: float = Field(default=0.3, ge=0.0, le=1.0)
+    RAG_MIN_SCORE: float = Field(default=0.40, ge=0.0, le=1.0)
+    RAG_TRIGRAM_THRESHOLD: float = Field(default=0.15, ge=0.0, le=1.0)
+    RAG_HNSW_EF_SEARCH: int = Field(default=200, ge=10, le=1000)
+
+    # ── Auth ─────────────────────────────────────────────────────────────────
+    AUTH_LOCKOUT_DURATION_SECONDS: int = 900
+    AUTH_MAX_ATTEMPTS: int = 3
+    TOTP_ISSUER: str = "ARS Tunisie"
+
+    # ── Cross-field validation ───────────────────────────────────────────────
+    @model_validator(mode="after")
+    def _check_rag_weights(self) -> Self:
+        if abs(self.RAG_DENSE_WEIGHT + self.RAG_LEXICAL_WEIGHT - 1.0) > 1e-6:
+            raise ValueError("RAG_DENSE_WEIGHT + RAG_LEXICAL_WEIGHT doit valoir 1.0")
+        return self
+
+    @model_validator(mode="after")
+    def _check_production_secrets(self) -> Self:
+        if self.APP_ENV != "production":
+            return self
+        for name in ("APP_SECRET_KEY", "JWT_SECRET_KEY"):
+            value: str = getattr(self, name)
+            if len(value) < _SECRET_MIN_LENGTH or "CHANGE_ME" in value.upper():
+                raise ValueError(
+                    f"{name} doit faire au moins {_SECRET_MIN_LENGTH} caractères "
+                    "et ne pas être une valeur d'exemple en production"
+                )
+        return self
+
+    @property
+    def is_production(self) -> bool:
+        return self.APP_ENV == "production"
+
+    @property
+    def is_development(self) -> bool:
+        return self.APP_ENV == "development"
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings: Settings = get_settings()
+
+### app\core\exceptions.py
+from __future__ import annotations
+
+from fastapi import HTTPException, status
+
+# Single source of truth for code → HTTP status (used by the global handler in main.py).
+_CODE_TO_STATUS: dict[str, int] = {
+    "AUTHENTICATION_ERROR": 401,
+    "AUTHORIZATION_ERROR": 403,
+    "NOT_FOUND": 404,
+    "VALIDATION_ERROR": 422,
+    "AUTH_LOCKOUT": 423,
+    "RATE_LIMIT_EXCEEDED": 429,
+    "DIGIHEALTH_ERROR": 502,
+    "CRM_ERROR": 502,
+    "CIRCUIT_OPEN": 503,
+    "EMBEDDING_ERROR": 503,
+    "LLM_ERROR": 503,
+    "STT_ERROR": 503,
+    "TTS_ERROR": 503,
+}
+
+
+class AppError(Exception):
+    """Base application error. `status_code` is derived from `code` unless given."""
+
+    status_code: int = 500
+
+    def __init__(
+        self,
+        message: str,
+        code: str = "INTERNAL_ERROR",
+        status_code: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.message = message
+        self.code = code
+        self.status_code = (
+            status_code
+            if status_code is not None
+            else _CODE_TO_STATUS.get(code, type(self).status_code)
+        )
+
+
+class AuthenticationError(AppError):
+    def __init__(self, message: str = "Non authentifié") -> None:
+        super().__init__(message, "AUTHENTICATION_ERROR")
+
+
+class AuthorizationError(AppError):
+    def __init__(self, message: str = "Accès refusé") -> None:
+        super().__init__(message, "AUTHORIZATION_ERROR")
+
+
+class NotFoundError(AppError):
+    def __init__(self, resource: str = "Ressource") -> None:
+        super().__init__(f"{resource} introuvable", "NOT_FOUND")
+
+
+class ValidationError(AppError):
+    def __init__(self, message: str) -> None:
+        super().__init__(message, "VALIDATION_ERROR")
+
+
+class EmbeddingError(AppError):
+    def __init__(self, message: str = "Service d'embedding indisponible") -> None:
+        super().__init__(message, "EMBEDDING_ERROR")
+
+
+class LLMError(AppError):
+    def __init__(self, message: str = "Service LLM indisponible") -> None:
+        super().__init__(message, "LLM_ERROR")
+
+
+class STTError(AppError):
+    def __init__(self, message: str = "Service de transcription indisponible") -> None:
+        super().__init__(message, "STT_ERROR")
+
+
+class TTSError(AppError):
+    def __init__(self, message: str = "Service de synthèse vocale indisponible") -> None:
+        super().__init__(message, "TTS_ERROR")
+
+
+class CircuitOpenError(AppError):
+    """Raised by a circuit breaker while it is open. Works for any service."""
+
+    def __init__(self, service: str) -> None:
+        AppError.__init__(
+            self,
+            f"Service '{service}' temporairement indisponible (circuit ouvert)",
+            "CIRCUIT_OPEN",
+        )
+        self.service = service
+
+
+class DigiHealthError(AppError):
+    def __init__(self, message: str = "Service DigiHealth indisponible") -> None:
+        super().__init__(message, "DIGIHEALTH_ERROR")
+
+
+class DigiHealthCircuitOpenError(CircuitOpenError, DigiHealthError):
+    """Kept until DigiHealth is removed (step 4)."""
+
+    def __init__(self) -> None:
+        CircuitOpenError.__init__(self, "digihealth")
+
+
+class CRMError(AppError):
+    def __init__(self, message: str = "Service CRM indisponible") -> None:
+        super().__init__(message, "CRM_ERROR")
+
+
+class RateLimitError(AppError):
+    def __init__(self) -> None:
+        super().__init__("Trop de requêtes", "RATE_LIMIT_EXCEEDED")
+
+
+class AuthLockoutError(AppError):
+    def __init__(self, remaining_seconds: int) -> None:
+        super().__init__(
+            f"Compte verrouillé. Réessayez dans {remaining_seconds // 60} minutes.",
+            "AUTH_LOCKOUT",
+        )
+        self.remaining_seconds = remaining_seconds
+
+
+# HTTP exception helpers
+def http_401() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail={"code": "AUTHENTICATION_ERROR", "message": "Non authentifié"},
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+def http_403() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail={"code": "AUTHORIZATION_ERROR", "message": "Accès refusé"},
+    )
+
+
+def http_404(resource: str = "Ressource") -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail={"code": "NOT_FOUND", "message": f"{resource} introuvable"},
+    )
+
+### app\core\logging.py
+from __future__ import annotations
+
+import logging
+import sys
+from typing import Any
+
+import structlog
+from structlog.types import EventDict, WrappedLogger
+
+from app.core.config import settings
+
+
+def add_app_context(
+    logger: WrappedLogger,
+    method_name: str,
+    event_dict: EventDict,
+) -> EventDict:
+    """Inject common fields into every log entry."""
+    event_dict.setdefault("app", "ars-agent-ia")
+    event_dict.setdefault("env", settings.APP_ENV)
+    return event_dict
+
+
+def configure_logging() -> None:
+    log_level = getattr(logging, settings.LOG_LEVEL.upper(), logging.INFO)
+
+    shared_processors: list[Any] = [
+        structlog.contextvars.merge_contextvars,
+        structlog.stdlib.add_logger_name,
+        structlog.stdlib.add_log_level,
+        structlog.processors.TimeStamper(fmt="iso", utc=True),
+        add_app_context,
+        structlog.processors.StackInfoRenderer(),
+    ]
+
+    if settings.is_production:
+        # JSON output for ELK/Elasticsearch
+        renderer: Any = structlog.processors.JSONRenderer()
+    else:
+        # Human-readable for local dev
+        renderer = structlog.dev.ConsoleRenderer(colors=True)
+
+    structlog.configure(
+        processors=[
+            *shared_processors,
+            structlog.stdlib.ProcessorFormatter.wrap_for_formatter,
+        ],
+        logger_factory=structlog.stdlib.LoggerFactory(),
+        wrapper_class=structlog.stdlib.BoundLogger,
+        cache_logger_on_first_use=True,
+    )
+
+    formatter = structlog.stdlib.ProcessorFormatter(
+        processor=renderer,
+        foreign_pre_chain=shared_processors,
+    )
+
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(formatter)
+
+    root_logger = logging.getLogger()
+    root_logger.handlers = [handler]
+    root_logger.setLevel(log_level)
+
+    # Quiet noisy loggers
+    for noisy in ("uvicorn.access", "sqlalchemy.engine", "httpx"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+
+
+def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:
+    return structlog.get_logger(name)
+
+### app\core\metrics.py
+from __future__ import annotations
+
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,  # noqa: F401  (re-exported for metrics_endpoint)
+    CollectorRegistry,
+    Counter,
+    Gauge,
+    Histogram,
+    generate_latest,  # noqa: F401  (re-exported for metrics_endpoint)
+)
+
+REGISTRY = CollectorRegistry()
+
+_FAST_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0]
+
+# Conversations
+conversations_total = Counter(
+    "ars_conversations_total",
+    "Total conversations started",
+    ["channel"],
+    registry=REGISTRY,
+)
+conversations_active = Gauge(
+    "ars_conversations_active",
+    "Currently active conversations",
+    registry=REGISTRY,
+)
+conversations_resolved = Counter(
+    "ars_conversations_resolved_total",
+    "Conversations resolved without escalation",
+    registry=REGISTRY,
+)
+conversations_escalated = Counter(
+    "ars_conversations_escalated_total",
+    "Conversations escalated to human agents",
+    ["reason"],
+    registry=REGISTRY,
+)
+
+# LLM
+llm_request_duration = Histogram(
+    "ars_llm_request_duration_seconds",
+    "LLM API call duration",
+    ["provider", "model"],
+    buckets=[0.5, 1.0, 2.0, 3.0, 5.0, 10.0, 30.0],
+    registry=REGISTRY,
+)
+llm_tokens_used = Counter(
+    "ars_llm_tokens_total",
+    "Total tokens consumed",
+    ["provider", "type"],  # type: input|output
+    registry=REGISTRY,
+)
+llm_errors = Counter(
+    "ars_llm_errors_total",
+    "LLM API errors",
+    ["provider", "error_type"],
+    registry=REGISTRY,
+)
+
+# DigiHealth (removed in step 4)
+digihealth_request_duration = Histogram(
+    "ars_digihealth_duration_seconds",
+    "DigiHealth API call duration",
+    ["endpoint"],
+    buckets=[0.1, 0.5, 1.0, 2.0, 5.0, 10.0],
+    registry=REGISTRY,
+)
+digihealth_errors = Counter(
+    "ars_digihealth_errors_total",
+    "DigiHealth API errors",
+    ["status_code"],
+    registry=REGISTRY,
+)
+digihealth_circuit_open = Gauge(
+    "ars_digihealth_circuit_open",
+    "DigiHealth circuit breaker state (1=open)",
+    registry=REGISTRY,
+)
+
+# Auth
+auth_attempts = Counter(
+    "ars_auth_attempts_total",
+    "Authentication attempts",
+    ["result"],  # success|failure|lockout
+    registry=REGISTRY,
+)
+
+# STT / TTS
+stt_duration = Histogram(
+    "ars_stt_duration_seconds",
+    "STT transcription duration",
+    ["provider"],
+    registry=REGISTRY,
+)
+tts_duration = Histogram(
+    "ars_tts_duration_seconds",
+    "TTS synthesis duration",
+    ["provider"],
+    registry=REGISTRY,
+)
+tts_cache = Counter(
+    "ars_tts_cache_total",
+    "TTS cache lookups",
+    ["result"],
+    registry=REGISTRY,
+)
+voice_turn_duration = Histogram(
+    "ars_voice_turn_duration_seconds",
+    "Voice turn latency by stage (stt, llm, tts_first, total)",
+    ["stage"],
+    buckets=(0.1, 0.25, 0.5, 1, 2, 3, 5, 8, 13, 21),
+    registry=REGISTRY,
+)
+
+# Embeddings / RAG
+embedding_duration = Histogram(
+    "ars_embedding_duration_seconds",
+    "Embedding computation duration",
+    ["kind"],  # query|documents
+    buckets=_FAST_BUCKETS,
+    registry=REGISTRY,
+)
+rag_search_duration = Histogram(
+    "ars_rag_search_duration_seconds",
+    "RAG search duration by stage",
+    ["stage"],  # embed|db|total
+    buckets=_FAST_BUCKETS,
+    registry=REGISTRY,
+)
+rag_searches = Counter(
+    "ars_rag_searches_total",
+    "RAG searches by outcome",
+    ["outcome"],  # hit|miss
+    registry=REGISTRY,
+)
+rag_top_score = Histogram(
+    "ars_rag_top_score",
+    "Fused score of the best hit (use it to calibrate RAG_MIN_SCORE on real traffic)",
+    buckets=[round(0.05 * i, 2) for i in range(1, 21)],
+    registry=REGISTRY,
+)
+
+### app\core\security.py
+from __future__ import annotations
+
+import hashlib
+import hmac
+import secrets
+from datetime import datetime, timedelta, timezone
+from typing import Any
+from uuid import UUID
+
+from jose import JWTError, jwt
+from passlib.context import CryptContext
+
+from app.core.config import settings
+from app.core.exceptions import AuthenticationError, AuthorizationError
+
+_pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto", bcrypt__rounds=12)
+
+# ── Password ─────────────────────────────────────────────────────────────────
+
+def hash_password(password: str) -> str:
+    return _pwd_context.hash(password)
+
+
+def verify_password(plain: str, hashed: str) -> bool:
+    return _pwd_context.verify(plain, hashed)
+
+
+# ── JWT ──────────────────────────────────────────────────────────────────────
+
+def create_access_token(
+    subject: str | UUID,
+    role: str,
+    extra: dict[str, Any] | None = None,
+) -> str:
+    now = datetime.now(timezone.utc)
+    expire = now + timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
+    payload: dict[str, Any] = {
+        "sub": str(subject),
+        "role": role,
+        "iat": now,
+        "exp": expire,
+        "jti": secrets.token_hex(16),
+    }
+    if extra:
+        payload.update(extra)
+    return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+
+
+def decode_access_token(token: str) -> dict[str, Any]:
+    try:
+        payload: dict[str, Any] = jwt.decode(
+            token,
+            settings.JWT_SECRET_KEY,
+            algorithms=[settings.JWT_ALGORITHM],
+            options={"verify_exp": True},
+        )
+        return payload
+    except JWTError as exc:
+        raise AuthenticationError("Token invalide ou expiré") from exc
+
+
+def require_role(payload: dict[str, Any], *roles: str) -> None:
+    user_role = payload.get("role", "")
+    if user_role not in roles:
+        raise AuthorizationError(f"Rôle requis: {', '.join(roles)}")
+
+
+# ── HMAC audit signature ─────────────────────────────────────────────────────
+
+def sign_audit_event(event_id: str, timestamp: str, event_type: str, details: str) -> str:
+    """Generate HMAC-SHA256 signature for an audit event (chain integrity)."""
+    message = f"{event_id}:{timestamp}:{event_type}:{details}"
+    return hmac.new(
+        key=settings.APP_SECRET_KEY.encode(),
+        msg=message.encode(),
+        digestmod=hashlib.sha256,
+    ).hexdigest()
+
+
+def verify_audit_signature(
+    event_id: str,
+    timestamp: str,
+    event_type: str,
+    details: str,
+    expected: str,
+) -> bool:
+    computed = sign_audit_event(event_id, timestamp, event_type, details)
+    return hmac.compare_digest(computed, expected)
+
+
+# ── OTP ──────────────────────────────────────────────────────────────────────
+
+def generate_otp() -> str:
+    """Generate a cryptographically secure 6-digit OTP."""
+    return f"{secrets.randbelow(1_000_000):06d}"
+
+
+def generate_session_id() -> str:
+    return secrets.token_urlsafe(32)
+

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import json
+from dataclasses import replace
 from enum import Enum
 from typing import Any
 
@@ -18,12 +20,24 @@ from app.core.logging import get_logger
 from app.core.metrics import conversations_active, conversations_escalated, conversations_resolved
 from app.integrations.crm.client import get_crm_client
 from app.services.agent_tools import TOOL_DEFINITIONS, ToolContext, execute_tool
+from app.services.darija_script import (
+    DEFAULT_SCRIPT,
+    DarijaScript,
+    correction_instruction,
+    get_configured_darija_settings,
+    parse_darija_script,
+    prompt_rule,
+    to_arabizi,
+    violates,
+)
 from app.services.llm_service import get_llm_service, tool_results_message
 from app.services.prompts import CLOSED, GOODBYE, GREETING, SYSTEM_PROMPT, TECHNICAL, TRANSFER
+from app.services.pronunciation_lexicon import normalize_tts_pronunciation
 from app.services.rag_service import RAGService
-from app.services.reply import Reply, parse_reply
+from app.services.reply import Language, Reply, parse_reply
 from app.services.sentiment_service import analyze_sentiment
 from app.services.summarizer import generate_summary_and_email
+from app.services.tunisian_normalizer import normalize_tunisian_text, should_normalize
 from app.services.utterance_filter import (
     UtteranceKind,
     classify_utterance,
@@ -87,6 +101,8 @@ class Orchestrator:
                 "sentiment_score": 0.0,
                 "sentiment_label": "NEUTRE",
                 "neg_streak": 0,
+                "darija_script": None,
+                "tunisian_normalizer_enabled": False,
                 "channel": self.channel,
                 "escalation_reason": None,
                 "active_counted": False,
@@ -113,13 +129,25 @@ class Orchestrator:
     async def greeting(self) -> dict[str, Any]:
         async with session_lock(self.session_id):
             session = await self._load()
+            runtime_settings = await get_configured_darija_settings()
+            session["darija_script"] = runtime_settings.script
+            session["tunisian_normalizer_enabled"] = runtime_settings.normalizer_enabled
             if not session["transcript"]:
                 self._count_active(session)
+                reply = self._display_for_script(
+                    GREETING, parse_darija_script(session["darija_script"])
+                )
                 session["transcript"].append(
-                    {"role": "assistant", "content": GREETING.display_text, "language": GREETING.language}
+                    {"role": "assistant", "content": reply.display_text, "language": reply.language}
                 )
                 await self._save(session)
-            return self._result(GREETING, session)
+                return self._result(reply, session)
+            return self._result(
+                self._display_for_script(
+                    GREETING, parse_darija_script(session["darija_script"])
+                ),
+                session,
+            )
 
     async def process(self, user_text: str, *, language_hint: str | None = None) -> dict[str, Any]:
         """One user turn. `language_hint` ('fr'|'tn') comes from the STT language router."""
@@ -129,6 +157,9 @@ class Orchestrator:
     async def close(self) -> dict[str, Any]:
         async with session_lock(self.session_id):
             session = await self._load()
+            runtime_settings = await get_configured_darija_settings()
+            session["darija_script"] = runtime_settings.script
+            session["tunisian_normalizer_enabled"] = runtime_settings.normalizer_enabled
             language = session["language"] or "fr"
             if session["state"] in (ConvState.ESCALATED.value, ConvState.CLOSED.value):
                 return self._result(CLOSED[language], session)
@@ -154,6 +185,10 @@ class Orchestrator:
     # ── Turn ─────────────────────────────────────────────────────────────────
     async def _process(self, user_text: str, language_hint: str | None) -> dict[str, Any]:
         session = await self._load()
+        runtime_settings = await get_configured_darija_settings()
+        session["darija_script"] = runtime_settings.script
+        session["tunisian_normalizer_enabled"] = runtime_settings.normalizer_enabled
+        darija_script = parse_darija_script(session["darija_script"])
         language = session["language"] or "fr"
         if session["state"] in (ConvState.ESCALATED.value, ConvState.CLOSED.value):
             return self._result(CLOSED[language], session)
@@ -173,12 +208,19 @@ class Orchestrator:
             return await self._escalate(session, TRANSFER[language], "USER_REQUESTED")
 
         kind = classify_utterance(text) if not session["ticket_draft"] else UtteranceKind.SOCIAL
+        if session["tunisian_normalizer_enabled"] and should_normalize(
+            text,
+            language=language_hint or session["language"],
+            has_pending_ticket=bool(session["ticket_draft"]),
+            kind_is_content=kind is UtteranceKind.CONTENT,
+        ):
+            text = await normalize_tunisian_text(text, self._llm)
         sentiment_task = asyncio.create_task(analyze_sentiment(text))
         context, retrieval_ok = "", True
         if kind is UtteranceKind.CONTENT:
             context, retrieval_ok = await self._retrieve(text, session)
 
-        system = self._system_prompt(session, kind, context, retrieval_ok)
+        system = self._system_prompt(session, kind, context, retrieval_ok, darija_script)
         messages = [*self._history(session), {"role": "user", "content": text}]
         ctx = ToolContext(session=session, conversation_id=self.conversation_id, rag=self._rag, crm=self._crm)
 
@@ -190,6 +232,17 @@ class Orchestrator:
             return await self._escalate(session, TECHNICAL[language], "LLM_UNAVAILABLE")
 
         reply = parse_reply(raw, language) if raw else TECHNICAL[language]
+        if reply.malformed:
+            reply = self._display_for_script(TECHNICAL[language], darija_script)
+            raw = self._serialize_reply(reply)
+        rendered_reply = self._display_for_script(reply, darija_script)
+        if reply.language == "tn" and violates(rendered_reply.display_text, darija_script):
+            raw, reply = await self._repair_script(
+                raw, reply, messages, system, language, darija_script
+            )
+        reply = self._display_for_script(reply, darija_script)
+        if reply.language == "tn":
+            raw = self._serialize_reply(reply)
         if reply.degraded:
             logger.warning("reply_contract_violation", conversation_id=self.conversation_id, language=reply.language)
         session["language"] = reply.language
@@ -226,6 +279,14 @@ class Orchestrator:
                 max_tokens=settings.LLM_REPLY_MAX_TOKENS,
             )
             if not response.tool_calls:
+                if response.stop_reason == "max_tokens":
+                    logger.warning(
+                        "llm_reply_reached_token_limit",
+                        conversation_id=self.conversation_id,
+                        provider=response.provider,
+                        model=response.model,
+                        output_tokens=response.output_tokens,
+                    )
                 return response.text, tool_names
             messages.append({"role": "assistant", "content": response.assistant_blocks})
             results = []
@@ -254,10 +315,15 @@ class Orchestrator:
 
     @staticmethod
     def _system_prompt(
-        session: dict[str, Any], kind: UtteranceKind, context: str, retrieval_ok: bool
+        session: dict[str, Any],
+        kind: UtteranceKind,
+        context: str,
+        retrieval_ok: bool,
+        darija_script: DarijaScript = DEFAULT_SCRIPT,
     ) -> str:
         parts = [
             SYSTEM_PROMPT,
+            prompt_rule(darija_script),
             f"ÉTAT: langue_courante={session['language'] or 'inconnue'}; "
             f"tour={session['user_turns']}; "
             f"ticket_en_attente_de_confirmation={'oui' if session['ticket_draft'] else 'non'}; "
@@ -282,6 +348,117 @@ class Orchestrator:
             )
         return "\n\n".join(parts)
 
+    async def _repair_script(
+        self,
+        raw: str,
+        reply: Reply,
+        messages: list[dict[str, Any]],
+        system: str,
+        fallback_language: Language,
+        darija_script: DarijaScript,
+    ) -> tuple[str, Reply]:
+        logger.warning(
+            "darija_script_violation",
+            conversation_id=self.conversation_id,
+            script=darija_script,
+        )
+        repair_messages = [
+            *messages,
+            {"role": "assistant", "content": raw},
+            {"role": "user", "content": correction_instruction(darija_script)},
+        ]
+        try:
+            response = await self._llm.complete(
+                repair_messages,
+                system=system,
+                tools=None,
+                max_tokens=settings.LLM_REPLY_MAX_TOKENS,
+            )
+            repaired = parse_reply(response.text, fallback_language)
+        except LLMError as exc:
+            logger.error(
+                "darija_script_repair_failed",
+                conversation_id=self.conversation_id,
+                error=str(exc),
+            )
+        else:
+            rendered_reply = self._display_for_script(repaired, darija_script)
+            if repaired.language == "tn" and not violates(
+                rendered_reply.display_text, darija_script
+            ):
+                return response.text, repaired
+            reply = repaired if repaired.language == "tn" else reply
+            raw = response.text
+
+        if darija_script == "arabizi":
+            repaired_text = to_arabizi(reply.display_text)
+            reply = replace(reply, display_text=repaired_text, degraded=True)
+            raw = json.dumps(
+                {
+                    "language": reply.language,
+                    "display_text": reply.display_text,
+                    "tts_text": reply.tts_text,
+                },
+                ensure_ascii=False,
+            )
+        elif not violates(reply.tts_text, "arabic"):
+            reply = replace(reply, display_text=reply.tts_text, degraded=True)
+            raw = json.dumps(
+                {
+                    "language": reply.language,
+                    "display_text": reply.display_text,
+                    "tts_text": reply.tts_text,
+                },
+                ensure_ascii=False,
+            )
+        else:
+            fallback = "سامحني، ما نجمش نجاوبك بوضوح. تنجم تعاودلي السؤال من فضلك؟"
+            reply = Reply("tn", fallback, fallback, degraded=True)
+            raw = json.dumps(
+                {
+                    "language": reply.language,
+                    "display_text": reply.display_text,
+                    "tts_text": reply.tts_text,
+                },
+                ensure_ascii=False,
+            )
+            logger.error(
+                "darija_script_fallback_used",
+                conversation_id=self.conversation_id,
+                script=darija_script,
+            )
+        return raw, reply
+
+    @staticmethod
+    def _display_for_script(reply: Reply, darija_script: DarijaScript) -> Reply:
+        if reply.language == "tn":
+            reply = replace(
+                reply,
+                tts_text=normalize_tts_pronunciation(
+                    reply.tts_text,
+                    display_text=reply.display_text,
+                    language=reply.language,
+                ),
+            )
+            if darija_script == "arabic":
+                return replace(
+                    reply,
+                    display_text=reply.tts_text or TECHNICAL["tn"].tts_text,
+                    degraded=reply.degraded or not bool(reply.tts_text),
+                )
+        return reply
+
+    @staticmethod
+    def _serialize_reply(reply: Reply) -> str:
+        return json.dumps(
+            {
+                "language": reply.language,
+                "display_text": reply.display_text,
+                "tts_text": reply.tts_text,
+            },
+            ensure_ascii=False,
+        )
+
     @staticmethod
     async def _sentiment(task: asyncio.Task[dict[str, Any]]) -> dict[str, Any]:
         try:
@@ -299,14 +476,18 @@ class Orchestrator:
         tool_calls: list[str] | None = None,
         append_transfer: bool = False,
     ) -> dict[str, Any]:
+        darija_script = parse_darija_script(
+            session.get("darija_script") or DEFAULT_SCRIPT
+        )
         language = reply.language
         if append_transfer:
-            transfer = TRANSFER[language]
+            transfer = self._display_for_script(TRANSFER[language], darija_script)
             reply = Reply(
                 language,
                 f"{reply.display_text}\n{transfer.display_text}",
                 f"{reply.tts_text} {transfer.tts_text}",
             )
+        reply = self._display_for_script(reply, darija_script)
         session["state"] = ConvState.ESCALATED.value
         session["escalation_reason"] = reason
         if not session["transcript"] or session["transcript"][-1]["role"] != "assistant":
@@ -337,9 +518,18 @@ class Orchestrator:
         should_escalate: bool = False,
         escalation_reason: str | None = None,
     ) -> dict[str, Any]:
+        reply = Orchestrator._display_for_script(
+            reply,
+            parse_darija_script(session.get("darija_script") or DEFAULT_SCRIPT),
+        )
+        tts_text = normalize_tts_pronunciation(
+            reply.tts_text,
+            display_text=reply.display_text,
+            language=reply.language,
+        )
         return {
             "text": reply.display_text,
-            "tts_text": reply.tts_text,
+            "tts_text": tts_text,
             "language": reply.language,
             "state": session["state"],
             "sentiment": sentiment

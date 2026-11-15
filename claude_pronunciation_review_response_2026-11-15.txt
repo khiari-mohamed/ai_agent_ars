@@ -1,0 +1,89 @@
+PRONUNCIATION REVIEW — IMPLEMENTATION AND ANSWERS
+Date: 2026-11-15
+
+1. DOCKERFILE COPY OUTPUT
+
+Output of Select-String -Path backend\Dockerfile* -Pattern "COPY":
+
+D:\house_md\agent-ai-ars\backend\Dockerfile:17: COPY requirements.txt .
+D:\house_md\agent-ai-ars\backend\Dockerfile:34: COPY --from=builder /opt/venv /opt/venv
+D:\house_md\agent-ai-ars\backend\Dockerfile:44: COPY --chown=appuser:appuser . .
+D:\house_md\agent-ai-ars\backend\Dockerfile:56: # One worker on purpose: each worker holds its own copy of the embedding model.
+
+The runtime stage copies the backend build context with "COPY . .", but the old
+backend\.dockerignore excluded the entire /data/ directory. That excluded the
+pronunciation lexicon even though the Dockerfile copied the repository tree.
+Fixed backend\.dockerignore to exclude only:
+
+/data/04_rag_knowledge_base_v3.jsonl
+
+The pronunciation data and README are now part of the context copied by "COPY
+. .", while the large RAG source file remains excluded. No extra Dockerfile
+COPY instruction is needed.
+
+Docker Desktop's Linux engine was unavailable during validation, so
+"docker buildx build --check -f Dockerfile ." could not connect to the daemon.
+The Dockerfile/context change has not been validated by an actual container
+build.
+
+2. IMPLEMENTED ITEMS
+
+Engine:
+- Cached compiled match and context regular expressions with bounded LRU
+  caches.
+- Normalized aliases to NFC before regex compilation.
+- Used a replacement callback so backslashes in replacement text are literal.
+
+PLS:
+- Added entry_language filtering, defaulting to "tn", independently from the
+  XML language.
+- French export can be requested with
+  build_pls(entries, language="fr", entry_language="fr").
+- Added tests showing that Tunisian and French entries do not leak into each
+  other's exports, including their shared Latin ARS grapheme.
+
+Tests and audition cleanup:
+- Added pytest.MonkeyPatch annotations to the three tests that use monkeypatch.
+- tts_pls_test.py now prints the temporary dictionary name and a cleanup
+  warning at the end of its run.
+- scripts/build_pls.py already catches the "no validated IPA" ValueError
+  before upload, so no additional upload guard was needed.
+
+3. DIGIHEALTH SETTINGS CHECK
+
+The five DIGIHEALTH settings were not removed because they are actively
+referenced by backend\app\integrations\digihealth\client.py:
+
+- DIGIHEALTH_BASE_URL
+- DIGIHEALTH_CLIENT_ID
+- DIGIHEALTH_CLIENT_SECRET
+- DIGIHEALTH_TIMEOUT_SECONDS
+- DIGIHEALTH_CIRCUIT_BREAKER_THRESHOLD
+
+The integration checks DIGIHEALTH_CLIENT_ID to choose between the real and
+mock client, and uses the other settings in client configuration/authentication.
+The settings also appear in backend\.env.example.
+
+4. STITCHING LISTENING RESULT
+
+No baseline / packing-only / packing-plus-context-stitching listening result
+was provided in the conversation. Therefore there is no verified listening
+conclusion to report.
+
+5. VALIDATION
+
+- Focused pronunciation tests: 17 passed.
+- Ruff on the pronunciation package, focused tests, and tts_pls_test.py:
+  passed.
+- Docker build check: not completed because Docker Desktop's Linux engine was
+  unavailable.
+
+6. TEMPORARY PLS AUDITION DICTIONARY
+
+The test dictionary is still in the ElevenLabs account:
+Name: ars-tn-test-20261115121249
+Dictionary ID: kMTbKkj8qm6yDB71rWl4
+Version ID: MqXey8SHV8ej0RjavjBz
+
+The API DELETE attempt returned HTTP 405 Method Not Allowed. Remove/archive it
+manually in the ElevenLabs dashboard when no longer needed.

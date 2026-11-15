@@ -1,0 +1,1678 @@
+﻿ARS TUNISIAN PRONUNCIATION AUDITION BUNDLE
+Collected: 2026-11-15
+
+SCOPE / NOTES
+This bundle contains the requested source dump and audition outcomes. Listener judgments and the requested target vocabulary were not present in the saved result reports, so those fields are left clearly marked for the user to complete. Audio files are referenced by path/name and are not embedded in this text file.
+
+===== 7. tts_pls_test.py CONSOLE OUTPUT =====
+Created test dictionary kMTbKkj8qm6yDB71rWl4 (version MqXey8SHV8ej0RjavjBz)
+A baseline: OK
+B ghayn: OK
+C dictionary spaced: OK
+D dictionary Latin: OK
+E dictionary unspaced: OK
+OK 5, failed 0
+PLS -> D:\house_md\agent-ai-ars\backend\tts_pls_out\ars_test.pls
+HTML -> D:\house_md\agent-ai-ars\backend\tts_pls_out\index.html
+Report -> D:\house_md\agent-ai-ars\backend\tts_pls_out\results.txt
+AUDITION_EXIT_CODE=0
+
+The temporary pronunciation dictionary was created in ElevenLabs. The script notes it remains in the account; delete/archive it after listening if no longer needed.
+
+===== 8. LISTENER VERDICTS: VARIANTS A-E =====
+No listener verdicts were in the saved report. Fill these after listening to backend\tts_pls_out\index.html:
+A baseline (آ إر إس): PENDING — French A-R-S pronunciation / accent / unchanged?
+B ghayn (آ إغ إس): PENDING — French A-R-S pronunciation / accent / unchanged?
+C dictionary spaced (آ إر إس): PENDING — French A-R-S pronunciation / accent / unchanged?
+D dictionary Latin (ARS): PENDING — French A-R-S pronunciation / accent / unchanged?
+E dictionary unspaced (آرس): PENDING — French A-R-S pronunciation / accent / unchanged?
+
+===== 9. PLAIN/VOCALIZED AND L1/L1b VERDICT =====
+The saved tts_accent_v2_out\results.txt reports 24 successful requests and 0 failures, but all listener-note fields are blank. Therefore no evidence-based preference can be recorded yet.
+Plain vs vocalized: PENDING — include preferred model(s), word accuracy, and accent.
+L1 vs L1b acronym: PENDING — say whether L1b's marked إِر إِس improves French letter names.
+
+===== 10. FRENCH-ORIGIN WORDS / ACRONYMS TO FIX =====
+No target vocabulary list was provided in the conversation. Add words/acronyms and mark what currently sounds wrong:
+- PENDING USER INPUT
+
+===== GENERATED OUTPUT FILES =====
+
+--- D:\house_md\agent-ai-ars\backend\tts_pls_out\ars_test.pls ---
+<?xml version='1.0' encoding='utf-8'?>
+<lexicon xmlns="http://www.w3.org/2005/01/pronunciation-lexicon" version="1.0" alphabet="ipa" xml:lang="ar"><lexeme><grapheme>آ إر إس</grapheme><phoneme alphabet="ipa">aɛʁɛs</phoneme></lexeme><lexeme><grapheme>ARS</grapheme><phoneme alphabet="ipa">aɛʁɛs</phoneme></lexeme><lexeme><grapheme>آرس</grapheme><phoneme alphabet="ipa">aɛʁɛs</phoneme></lexeme></lexicon>
+
+--- D:\house_md\agent-ai-ars\backend\tts_pls_out\index.html ---
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ARS pronunciation dictionary audition</title><style>body{font-family:system-ui,sans-serif;max-width:1100px;margin:auto;padding:20px}td,th{border:1px solid #cbd5e1;padding:10px;text-align:left;vertical-align:top}table{border-collapse:collapse;width:100%}audio{width:240px}small{color:#9f1239}</style></head><body><h1>ARS spelling vs IPA dictionary</h1><p>Model: <strong>eleven_v4_turbo</strong>. Stability 0.50; similarity 1.00.</p><p>Temporary dictionary ID: <code>kMTbKkj8qm6yDB71rWl4</code>; version: <code>MqXey8SHV8ej0RjavjBz</code>. The French-R/غ and IPA readings are experiments, not validated production rules.</p><table><thead><tr><th>Variant</th><th>Exact text sent</th><th>Dictionary used</th><th>Audio</th></tr></thead><tbody><tr><th>A baseline</th><td dir="rtl" lang="ar">أهلا بيك في آ إر إس. أنا المساعدة الافتراضية متاع آ إر إس، كيفاش نجم نعاونك؟</td><td>no</td><td><audio controls preload="none" aria-label="A baseline" src="A.mp3"></audio></td></tr><tr><th>B ghayn</th><td dir="rtl" lang="ar">أهلا بيك في آ إغ إس. أنا المساعدة الافتراضية متاع آ إغ إس، كيفاش نجم نعاونك؟</td><td>no</td><td><audio controls preload="none" aria-label="B ghayn" src="B.mp3"></audio></td></tr><tr><th>C dictionary spaced</th><td dir="rtl" lang="ar">أهلا بيك في آ إر إس. أنا المساعدة الافتراضية متاع آ إر إس، كيفاش نجم نعاونك؟</td><td>yes</td><td><audio controls preload="none" aria-label="C dictionary spaced" src="C.mp3"></audio></td></tr><tr><th>D dictionary Latin</th><td dir="rtl" lang="ar">أهلا بيك في ARS. أنا المساعدة الافتراضية متاع ARS، كيفاش نجم نعاونك؟</td><td>yes</td><td><audio controls preload="none" aria-label="D dictionary Latin" src="D.mp3"></audio></td></tr><tr><th>E dictionary unspaced</th><td dir="rtl" lang="ar">أهلا بيك في آرس. أنا المساعدة الافتراضية متاع آرس، كيفاش نجم نعاونك؟</td><td>yes</td><td><audio controls preload="none" aria-label="E dictionary unspaced" src="E.mp3"></audio></td></tr></tbody></table><p>After listening, record which variant sounds like French A-R-S, whether the IPA dictionary changes the output, and whether غ is a useful approximation.</p></body></html>
+
+--- D:\house_md\agent-ai-ars\backend\tts_pls_out\results.txt ---
+ARS Tunisia pronunciation dictionary audition
+Generated (UTC): 2026-11-15T12:12:49.586086+00:00
+Model: eleven_v4_turbo
+Voice settings: stability=0.50, similarity_boost=1.00
+IPA hypothesis: aɛʁɛs
+Dictionary ID: kMTbKkj8qm6yDB71rWl4
+Dictionary version: MqXey8SHV8ej0RjavjBz
+Requests: 5 succeeded, 0 failed
+The test dictionary remains in the ElevenLabs account. Delete/archive it there after the audition if it is no longer needed.
+
+A baseline
+Spelling: آ إر إس
+Dictionary used: no
+Exact text sent: أهلا بيك في آ إر إس. أنا المساعدة الافتراضية متاع آ إر إس، كيفاش نجم نعاونك؟
+Status: OK
+Audio file: A.mp3
+Detail: 
+Listener notes: 
+
+B ghayn
+Spelling: آ إغ إس
+Dictionary used: no
+Exact text sent: أهلا بيك في آ إغ إس. أنا المساعدة الافتراضية متاع آ إغ إس، كيفاش نجم نعاونك؟
+Status: OK
+Audio file: B.mp3
+Detail: 
+Listener notes: 
+
+C dictionary spaced
+Spelling: آ إر إس
+Dictionary used: yes
+Exact text sent: أهلا بيك في آ إر إس. أنا المساعدة الافتراضية متاع آ إر إس، كيفاش نجم نعاونك؟
+Status: OK
+Audio file: C.mp3
+Detail: 
+Listener notes: 
+
+D dictionary Latin
+Spelling: ARS
+Dictionary used: yes
+Exact text sent: أهلا بيك في ARS. أنا المساعدة الافتراضية متاع ARS، كيفاش نجم نعاونك؟
+Status: OK
+Audio file: D.mp3
+Detail: 
+Listener notes: 
+
+E dictionary unspaced
+Spelling: آرس
+Dictionary used: yes
+Exact text sent: أهلا بيك في آرس. أنا المساعدة الافتراضية متاع آرس، كيفاش نجم نعاونك؟
+Status: OK
+Audio file: E.mp3
+Detail: 
+Listener notes: 
+
+LISTENER SUMMARY
+Which variant sounds like French A-R-S? 
+Does the PLS dictionary change the result? Which grapheme matched? 
+Does the غ spelling help, or sound wrong? 
+Other comments: 
+
+
+--- D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\index.html ---
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Darija TTS accent comparison</title><style>body{font-family:system-ui,sans-serif;max-width:1200px;margin:auto;padding:20px;color:#172033}.notice{background:#fff7ed;padding:12px 16px;border-radius:8px;line-height:1.5}.table-wrap{overflow-x:auto;margin-top:16px}table{border-collapse:collapse;width:100%;min-width:800px}td,th{border:1px solid #cbd5e1;padding:10px;text-align:left;vertical-align:middle}thead{background:#e2e8f0}audio{width:min(100%,240px)}small{color:#9f1239}</style></head><body><h1>Darija TTS accent comparison</h1><div class="notice"><p>Compare plain Arabic with native-reviewed vocalized Arabic. Voice settings: stability 0.50, similarity 1.00.</p><p>L1 and L2 vocalized text were reviewed by a native Tunisian speaker. L1b keeps L1's vowel marks and additionally marks the acronym letters to test whether ARS sounds like French letter names. Listen for accent and whether the spoken words match the displayed text.</p></div><div class="table-wrap"><table><thead><tr><th>Line / text form</th><th>Exact text sent</th><th scope="col">eleven_v4_turbo</th><th scope="col">eleven_flash_v2_5</th><th scope="col">eleven_flash_v2_5_exp</th><th scope="col">eleven_multilingual_v2</th></tr></thead><tbody><tr><th scope="row">L1 / plain</th><td dir="rtl" lang="ar">أهلا بيك في آ إر إس. أنا المساعدة الافتراضية متاع آ إر إس، كيفاش نجم نعاونك؟</td><td><audio controls preload="none" aria-label="L1 plain eleven_v4_turbo" src="L1_plain_eleven_v4_turbo.mp3"></audio></td><td><audio controls preload="none" aria-label="L1 plain eleven_flash_v2_5" src="L1_plain_eleven_flash_v2_5.mp3"></audio></td><td><audio controls preload="none" aria-label="L1 plain eleven_flash_v2_5_exp" src="L1_plain_eleven_flash_v2_5_exp.mp3"></audio></td><td><audio controls preload="none" aria-label="L1 plain eleven_multilingual_v2" src="L1_plain_eleven_multilingual_v2.mp3"></audio></td></tr><tr><th scope="row">L1 / vocalized</th><td dir="rtl" lang="ar">أَهْلا بِيك في آ إر إس. أَنا المُساعِدة الافْتِراضِيّة مْتاع آ إر إس، كِيفاش نِجَّم نْعاوْنِك؟</td><td><audio controls preload="none" aria-label="L1 vocalized eleven_v4_turbo" src="L1_vocalized_eleven_v4_turbo.mp3"></audio></td><td><audio controls preload="none" aria-label="L1 vocalized eleven_flash_v2_5" src="L1_vocalized_eleven_flash_v2_5.mp3"></audio></td><td><audio controls preload="none" aria-label="L1 vocalized eleven_flash_v2_5_exp" src="L1_vocalized_eleven_flash_v2_5_exp.mp3"></audio></td><td><audio controls preload="none" aria-label="L1 vocalized eleven_multilingual_v2" src="L1_vocalized_eleven_multilingual_v2.mp3"></audio></td></tr><tr><th scope="row">L1b / plain</th><td dir="rtl" lang="ar">أهلا بيك في آ إر إس. أنا المساعدة الافتراضية متاع آ إر إس، كيفاش نجم نعاونك؟</td><td><audio controls preload="none" aria-label="L1b plain eleven_v4_turbo" src="L1b_plain_eleven_v4_turbo.mp3"></audio></td><td><audio controls preload="none" aria-label="L1b plain eleven_flash_v2_5" src="L1b_plain_eleven_flash_v2_5.mp3"></audio></td><td><audio controls preload="none" aria-label="L1b plain eleven_flash_v2_5_exp" src="L1b_plain_eleven_flash_v2_5_exp.mp3"></audio></td><td><audio controls preload="none" aria-label="L1b plain eleven_multilingual_v2" src="L1b_plain_eleven_multilingual_v2.mp3"></audio></td></tr><tr><th scope="row">L1b / vocalized</th><td dir="rtl" lang="ar">أَهْلا بِيك في آ إِر إِس. أَنا المُساعِدة الافْتِراضِيّة مْتاع آ إِر إِس، كِيفاش نِجَّم نْعاوْنِك؟</td><td><audio controls preload="none" aria-label="L1b vocalized eleven_v4_turbo" src="L1b_vocalized_eleven_v4_turbo.mp3"></audio></td><td><audio controls preload="none" aria-label="L1b vocalized eleven_flash_v2_5" src="L1b_vocalized_eleven_flash_v2_5.mp3"></audio></td><td><audio controls preload="none" aria-label="L1b vocalized eleven_flash_v2_5_exp" src="L1b_vocalized_eleven_flash_v2_5_exp.mp3"></audio></td><td><audio controls preload="none" aria-label="L1b vocalized eleven_multilingual_v2" src="L1b_vocalized_eleven_multilingual_v2.mp3"></audio></td></tr><tr><th scope="row">L2 / plain</th><td dir="rtl" lang="ar">باهي، نجم نسجّلك تعطيل في الرومبورسمون. أعطيني من فضلك إسمك الكامل.</td><td><audio controls preload="none" aria-label="L2 plain eleven_v4_turbo" src="L2_plain_eleven_v4_turbo.mp3"></audio></td><td><audio controls preload="none" aria-label="L2 plain eleven_flash_v2_5" src="L2_plain_eleven_flash_v2_5.mp3"></audio></td><td><audio controls preload="none" aria-label="L2 plain eleven_flash_v2_5_exp" src="L2_plain_eleven_flash_v2_5_exp.mp3"></audio></td><td><audio controls preload="none" aria-label="L2 plain eleven_multilingual_v2" src="L2_plain_eleven_multilingual_v2.mp3"></audio></td></tr><tr><th scope="row">L2 / vocalized</th><td dir="rtl" lang="ar">باهِي، نِجَّم نْسَجِّلِّك تَعْطِيل في الرُّومْبُورْسْمُون. أعْطِينِي مِن فَضْلِك إِسْمِك الكامِل.</td><td><audio controls preload="none" aria-label="L2 vocalized eleven_v4_turbo" src="L2_vocalized_eleven_v4_turbo.mp3"></audio></td><td><audio controls preload="none" aria-label="L2 vocalized eleven_flash_v2_5" src="L2_vocalized_eleven_flash_v2_5.mp3"></audio></td><td><audio controls preload="none" aria-label="L2 vocalized eleven_flash_v2_5_exp" src="L2_vocalized_eleven_flash_v2_5_exp.mp3"></audio></td><td><audio controls preload="none" aria-label="L2 vocalized eleven_multilingual_v2" src="L2_vocalized_eleven_multilingual_v2.mp3"></audio></td></tr></tbody></table></div><p>Listener notes belong in <code>results.txt</code>.</p></body></html>
+
+--- D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\results.txt ---
+ARS Tunisia Darija TTS accent comparison
+Generated (UTC): 2026-11-14T20:10:38.010783+00:00
+Models: eleven_v4_turbo, eleven_flash_v2_5, eleven_flash_v2_5_exp, eleven_multilingual_v2
+Output format: mp3_44100_128
+Voice settings: stability=0.50, similarity_boost=1.00
+Requests: 24 succeeded, 0 failed
+L1 and L2 vocalized strings were reviewed by a native Tunisian speaker. L1b is an acronym pronunciation experiment.
+
+L1 / plain
+Exact text sent: أهلا بيك في آ إر إس. أنا المساعدة الافتراضية متاع آ إر إس، كيفاش نجم نعاونك؟
+  eleven_v4_turbo: OK
+    Audio file: L1_plain_eleven_v4_turbo.mp3
+  eleven_flash_v2_5: OK
+    Audio file: L1_plain_eleven_flash_v2_5.mp3
+  eleven_flash_v2_5_exp: OK
+    Audio file: L1_plain_eleven_flash_v2_5_exp.mp3
+  eleven_multilingual_v2: OK
+    Audio file: L1_plain_eleven_multilingual_v2.mp3
+  Listener notes (accent / words heard / expected words): 
+
+L1 / vocalized
+Exact text sent: أَهْلا بِيك في آ إر إس. أَنا المُساعِدة الافْتِراضِيّة مْتاع آ إر إس، كِيفاش نِجَّم نْعاوْنِك؟
+  eleven_v4_turbo: OK
+    Audio file: L1_vocalized_eleven_v4_turbo.mp3
+  eleven_flash_v2_5: OK
+    Audio file: L1_vocalized_eleven_flash_v2_5.mp3
+  eleven_flash_v2_5_exp: OK
+    Audio file: L1_vocalized_eleven_flash_v2_5_exp.mp3
+  eleven_multilingual_v2: OK
+    Audio file: L1_vocalized_eleven_multilingual_v2.mp3
+  Listener notes (accent / words heard / expected words): 
+
+L1b / plain
+Exact text sent: أهلا بيك في آ إر إس. أنا المساعدة الافتراضية متاع آ إر إس، كيفاش نجم نعاونك؟
+  eleven_v4_turbo: OK
+    Audio file: L1b_plain_eleven_v4_turbo.mp3
+  eleven_flash_v2_5: OK
+    Audio file: L1b_plain_eleven_flash_v2_5.mp3
+  eleven_flash_v2_5_exp: OK
+    Audio file: L1b_plain_eleven_flash_v2_5_exp.mp3
+  eleven_multilingual_v2: OK
+    Audio file: L1b_plain_eleven_multilingual_v2.mp3
+  Listener notes (accent / words heard / expected words): 
+
+L1b / vocalized
+Exact text sent: أَهْلا بِيك في آ إِر إِس. أَنا المُساعِدة الافْتِراضِيّة مْتاع آ إِر إِس، كِيفاش نِجَّم نْعاوْنِك؟
+  eleven_v4_turbo: OK
+    Audio file: L1b_vocalized_eleven_v4_turbo.mp3
+  eleven_flash_v2_5: OK
+    Audio file: L1b_vocalized_eleven_flash_v2_5.mp3
+  eleven_flash_v2_5_exp: OK
+    Audio file: L1b_vocalized_eleven_flash_v2_5_exp.mp3
+  eleven_multilingual_v2: OK
+    Audio file: L1b_vocalized_eleven_multilingual_v2.mp3
+  Listener notes (accent / words heard / expected words): 
+
+L2 / plain
+Exact text sent: باهي، نجم نسجّلك تعطيل في الرومبورسمون. أعطيني من فضلك إسمك الكامل.
+  eleven_v4_turbo: OK
+    Audio file: L2_plain_eleven_v4_turbo.mp3
+  eleven_flash_v2_5: OK
+    Audio file: L2_plain_eleven_flash_v2_5.mp3
+  eleven_flash_v2_5_exp: OK
+    Audio file: L2_plain_eleven_flash_v2_5_exp.mp3
+  eleven_multilingual_v2: OK
+    Audio file: L2_plain_eleven_multilingual_v2.mp3
+  Listener notes (accent / words heard / expected words): 
+
+L2 / vocalized
+Exact text sent: باهِي، نِجَّم نْسَجِّلِّك تَعْطِيل في الرُّومْبُورْسْمُون. أعْطِينِي مِن فَضْلِك إِسْمِك الكامِل.
+  eleven_v4_turbo: OK
+    Audio file: L2_vocalized_eleven_v4_turbo.mp3
+  eleven_flash_v2_5: OK
+    Audio file: L2_vocalized_eleven_flash_v2_5.mp3
+  eleven_flash_v2_5_exp: OK
+    Audio file: L2_vocalized_eleven_flash_v2_5_exp.mp3
+  eleven_multilingual_v2: OK
+    Audio file: L2_vocalized_eleven_multilingual_v2.mp3
+  Listener notes (accent / words heard / expected words): 
+
+LISTENER SUMMARY (fill in after listening)
+Best model for Tunisian accent: 
+Best model for naturalness: 
+Did vocalization prevent words from changing? Give examples: 
+Words or sounds that still sound Algerian / non-Tunisian: 
+Does the voice still sound like Oumaima? 
+Other comments: 
+
+Interpretation note: a spoken word differing from the input is evidence of an output mismatch, but does not by itself prove whether it came from text normalization, pronunciation, or listener perception.
+
+D:\house_md\agent-ai-ars\backend\tts_pls_out\A.mp3 (94501 bytes)
+D:\house_md\agent-ai-ars\backend\tts_pls_out\B.mp3 (98263 bytes)
+D:\house_md\agent-ai-ars\backend\tts_pls_out\C.mp3 (85724 bytes)
+D:\house_md\agent-ai-ars\backend\tts_pls_out\D.mp3 (85724 bytes)
+D:\house_md\agent-ai-ars\backend\tts_pls_out\E.mp3 (86978 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L1b_plain_eleven_flash_v2_5.mp3 (104950 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L1b_plain_eleven_flash_v2_5_exp.mp3 (100771 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L1b_plain_eleven_multilingual_v2.mp3 (104532 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L1b_plain_eleven_v4_turbo.mp3 (94501 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L1b_vocalized_eleven_flash_v2_5.mp3 (111220 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L1b_vocalized_eleven_flash_v2_5_exp.mp3 (168898 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L1b_vocalized_eleven_multilingual_v2.mp3 (107876 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L1b_vocalized_eleven_v4_turbo.mp3 (97009 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L1_plain_eleven_flash_v2_5.mp3 (96173 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L1_plain_eleven_flash_v2_5_exp.mp3 (96173 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L1_plain_eleven_multilingual_v2.mp3 (99099 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L1_plain_eleven_v4_turbo.mp3 (95755 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L1_vocalized_eleven_flash_v2_5.mp3 (97009 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L1_vocalized_eleven_flash_v2_5_exp.mp3 (121251 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L1_vocalized_eleven_multilingual_v2.mp3 (111220 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L1_vocalized_eleven_v4_turbo.mp3 (97009 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L2_plain_eleven_flash_v2_5.mp3 (84470 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L2_plain_eleven_flash_v2_5_exp.mp3 (82798 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L2_plain_eleven_multilingual_v2.mp3 (87814 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L2_plain_eleven_v4_turbo.mp3 (84470 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L2_vocalized_eleven_flash_v2_5.mp3 (96173 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L2_vocalized_eleven_flash_v2_5_exp.mp3 (106622 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L2_vocalized_eleven_multilingual_v2.mp3 (103696 bytes)
+D:\house_md\agent-ai-ars\backend\tts_accent_v2_out\L2_vocalized_eleven_v4_turbo.mp3 (82798 bytes)
+
+===== SOURCE: backend\app\services\pronunciation\__init__.py =====
+from app.services.pronunciation.engine import normalize_tts_pronunciation
+from app.services.pronunciation.lexicon import (
+    PronunciationEntry,
+    get_lexicon,
+    load_lexicon,
+)
+from app.services.pronunciation.pls import build_pls
+
+__all__ = [
+    "PronunciationEntry",
+    "build_pls",
+    "get_lexicon",
+    "load_lexicon",
+    "normalize_tts_pronunciation",
+]
+
+
+===== SOURCE: backend\app\services\pronunciation\engine.py =====
+from __future__ import annotations
+
+import re
+import unicodedata
+
+from app.core.logging import get_logger
+from app.services.pronunciation.lexicon import PronunciationEntry, get_lexicon
+
+logger = get_logger(__name__)
+
+_KIND_PRIORITY = {
+    "phrase": 0,
+    "acronym": 1,
+    "word": 2,
+    "loanword": 3,
+    "contextual": 4,
+}
+
+
+def _compile_match(entry: PronunciationEntry) -> re.Pattern[str]:
+    alternatives = list(entry.match_patterns)
+    alternatives.extend(re.escape(alias) for alias in entry.aliases)
+    alternatives.sort(key=len, reverse=True)
+    flags = re.IGNORECASE if entry.language == "fr" or entry.kind == "acronym" else 0
+    return re.compile(
+        rf"(?<![\w])(?:{'|'.join(f'(?:{pattern})' for pattern in alternatives)})(?![\w])",
+        flags,
+    )
+
+
+def _context_matches(entry: PronunciationEntry, display_text: str) -> bool:
+    flags = re.IGNORECASE if entry.language == "fr" or entry.kind == "acronym" else 0
+    return any(
+        re.search(rf"(?<![\w])(?:{pattern})(?![\w])", display_text, flags)
+        is not None
+        for pattern in entry.display_context_patterns
+    )
+
+
+def _apply_entries(
+    text: str,
+    *,
+    display_text: str,
+    language: str,
+    entries: tuple[PronunciationEntry, ...],
+) -> str:
+    ordered = sorted(entries, key=lambda entry: _KIND_PRIORITY[entry.kind])
+    for entry in ordered:
+        if (
+            entry.status != "validated"
+            or entry.language != language
+            or not entry.tts_arabic
+        ):
+            continue
+        if entry.kind == "contextual" and not _context_matches(entry, display_text):
+            continue
+        updated, count = _compile_match(entry).subn(entry.tts_arabic, text)
+        if count and updated != text:
+            logger.info(
+                "pronunciation_correction_applied",
+                entry_id=entry.id,
+                language=language,
+                matches=count,
+            )
+        text = updated
+    return text
+
+
+def normalize_tts_pronunciation(
+    text: str, *, display_text: str, language: str
+) -> str:
+    if language not in {"tn", "fr"}:
+        return text
+    return _apply_entries(
+        unicodedata.normalize("NFC", text),
+        display_text=unicodedata.normalize("NFC", display_text),
+        language=language,
+        entries=get_lexicon(),
+    )
+
+
+===== SOURCE: backend\app\services\pronunciation\lexicon.py =====
+from __future__ import annotations
+
+import json
+import re
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+_LEXICON_PATH = (
+    Path(__file__).resolve().parents[3] / "data" / "pronunciation" / "lexicon.json"
+)
+
+PronunciationLanguage = Literal["tn", "fr"]
+PronunciationKind = Literal["phrase", "acronym", "word", "loanword", "contextual"]
+PronunciationStatus = Literal["validated", "needs_native_validation"]
+PronunciationDialect = Literal[
+    "tunis_greater_tunis", "tunis", "sahel", "sfax", "neutral"
+]
+
+
+class PronunciationEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(min_length=1)
+    arabic: str = Field(min_length=1)
+    dialect: PronunciationDialect | None = "tunis_greater_tunis"
+    language: PronunciationLanguage = "tn"
+    kind: PronunciationKind
+    aliases: tuple[str, ...] = ()
+    match_patterns: tuple[str, ...] = ()
+    display_context_patterns: tuple[str, ...] = ()
+    latin_hint: str | None = None
+    ipa: str | None = None
+    tts_arabic: str | None = None
+    status: PronunciationStatus
+    notes: str | None = None
+
+    @field_validator("id", "arabic", "aliases")
+    @classmethod
+    def _reject_blank_values(cls, value: str | tuple[str, ...]) -> str | tuple[str, ...]:
+        values = (value,) if isinstance(value, str) else value
+        if any(not item.strip() for item in values):
+            raise ValueError("Pronunciation IDs, spellings and aliases must not be blank")
+        return value
+
+    @field_validator("match_patterns", "display_context_patterns")
+    @classmethod
+    def _validate_patterns(cls, patterns: tuple[str, ...]) -> tuple[str, ...]:
+        for pattern in patterns:
+            if not pattern.strip():
+                raise ValueError("Pronunciation patterns must not be blank")
+            try:
+                re.compile(pattern)
+            except re.error as exc:
+                raise ValueError(f"Invalid pronunciation pattern: {pattern!r}") from exc
+        return patterns
+
+    @model_validator(mode="after")
+    def _require_match_source(self) -> PronunciationEntry:
+        if not self.aliases and not self.match_patterns:
+            raise ValueError("A pronunciation entry must define an alias or match pattern")
+        if self.status == "validated" and not self.tts_arabic and not self.ipa:
+            raise ValueError("A validated entry must define tts_arabic or ipa")
+        if self.kind == "contextual" and not self.display_context_patterns:
+            raise ValueError("A contextual entry must define display context patterns")
+        return self
+
+
+class PronunciationLexicon(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    schema_version: Literal[1]
+    reference_dialect: Literal["tunis_greater_tunis"]
+    entries: tuple[PronunciationEntry, ...]
+
+
+def load_lexicon(path: Path | None = None) -> tuple[PronunciationEntry, ...]:
+    lexicon_path = path or _LEXICON_PATH
+    raw = json.loads(lexicon_path.read_text(encoding="utf-8"))
+    lexicon = PronunciationLexicon.model_validate(raw)
+    identifiers = [entry.id for entry in lexicon.entries]
+    if len(identifiers) != len(set(identifiers)):
+        raise ValueError(f"Duplicate pronunciation entry ID in {lexicon_path}")
+    return lexicon.entries
+
+
+@lru_cache(maxsize=1)
+def get_lexicon() -> tuple[PronunciationEntry, ...]:
+    return load_lexicon()
+
+
+===== SOURCE: backend\app\services\pronunciation\pls.py =====
+from __future__ import annotations
+
+import xml.etree.ElementTree as ET
+from collections.abc import Iterable
+
+from app.services.pronunciation.lexicon import PronunciationEntry
+
+_PLS_NAMESPACE = "http://www.w3.org/2005/01/pronunciation-lexicon"
+_XML_NAMESPACE = "http://www.w3.org/XML/1998/namespace"
+ET.register_namespace("", _PLS_NAMESPACE)
+
+
+def build_pls(
+    entries: Iterable[PronunciationEntry], *, language: str = "ar"
+) -> bytes:
+    eligible = [
+        entry
+        for entry in entries
+        if entry.status == "validated" and entry.ipa
+    ]
+    if not eligible:
+        raise ValueError("No validated IPA pronunciations are available for PLS export")
+
+    root = ET.Element(
+        f"{{{_PLS_NAMESPACE}}}lexicon",
+        {
+            "version": "1.0",
+            "alphabet": "ipa",
+            f"{{{_XML_NAMESPACE}}}lang": language,
+        },
+    )
+    seen: set[str] = set()
+    for entry in eligible:
+        for grapheme in (entry.arabic, *entry.aliases):
+            if grapheme in seen:
+                continue
+            seen.add(grapheme)
+            lexeme = ET.SubElement(root, f"{{{_PLS_NAMESPACE}}}lexeme")
+            ET.SubElement(lexeme, f"{{{_PLS_NAMESPACE}}}grapheme").text = grapheme
+            phoneme = ET.SubElement(
+                lexeme,
+                f"{{{_PLS_NAMESPACE}}}phoneme",
+                {"alphabet": "ipa"},
+            )
+            phoneme.text = entry.ipa
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
+===== SOURCE: backend\app\services\pronunciation_lexicon.py =====
+from __future__ import annotations
+
+from app.services.pronunciation.engine import normalize_tts_pronunciation
+
+__all__ = ["normalize_tts_pronunciation"]
+
+
+===== SOURCE: backend\data\pronunciation\lexicon.json =====
+{
+  "schema_version": 1,
+  "reference_dialect": "tunis_greater_tunis",
+  "entries": [
+    {
+      "id": "reviewed_greeting_phrase",
+      "arabic": "أهلا بيك في آ إر إس. أنا المساعدة الافتراضية متاع آ إر إس، كيفاش نجم نعاونك؟",
+      "dialect": "tunis_greater_tunis",
+      "language": "tn",
+      "kind": "phrase",
+      "aliases": [
+        "أهلا بيك في آ إر إس. أنا المساعدة الافتراضية متاع آ إر إس، كيفاش نجم نعاونك؟"
+      ],
+      "match_patterns": [],
+      "latin_hint": null,
+      "ipa": null,
+      "tts_arabic": "أَهْلا بِيك في آ إر إس. أَنا المُساعِدة الافْتِراضِيّة مْتاع آ إر إس، كِيفاش نِجَّم نْعاوْنِك؟",
+      "status": "validated",
+      "notes": "Exact phrase and vowel marks reviewed by a native Tunisian speaker; the ARS letter reading is still under audition."
+    },
+    {
+      "id": "reviewed_reimbursement_phrase",
+      "arabic": "باهي، نجم نسجّلك تعطيل في الرومبورسمون. أعطيني من فضلك إسمك الكامل.",
+      "dialect": "tunis_greater_tunis",
+      "language": "tn",
+      "kind": "phrase",
+      "aliases": [
+        "باهي، نجم نسجّلك تعطيل في الرومبورسمون. أعطيني من فضلك إسمك الكامل."
+      ],
+      "match_patterns": [],
+      "latin_hint": null,
+      "ipa": null,
+      "tts_arabic": "باهِي، نِجَّم نْسَجِّلِّك تَعْطِيل في الرُّومْبُورْسْمُون. أعْطِينِي مِن فَضْلِك إِسْمِك الكامِل.",
+      "status": "validated",
+      "notes": "Exact phrase and vowel marks reviewed by a native Tunisian speaker."
+    },
+    {
+      "id": "ars_tunisian_alias",
+      "arabic": "آ إر إس",
+      "dialect": "tunis_greater_tunis",
+      "language": "tn",
+      "kind": "acronym",
+      "aliases": [
+        "ARS",
+        "آرس",
+        "أرس",
+        "ارس",
+        "إرس",
+        "آر إس",
+        "آر اس",
+        "آ إر إس"
+      ],
+      "match_patterns": [
+        "A\\s*\\.?\\s*R\\s*\\.?\\s*S\\.?"
+      ],
+      "latin_hint": null,
+      "ipa": null,
+      "tts_arabic": "آ إر إس",
+      "status": "validated",
+      "notes": "Arabic-script spelling selected in the Tunisian TTS audition. IPA remains unvalidated."
+    },
+    {
+      "id": "ars_french_letters",
+      "arabic": "ARS",
+      "dialect": null,
+      "language": "fr",
+      "kind": "acronym",
+      "aliases": [
+        "ARS"
+      ],
+      "match_patterns": [
+        "A\\s*\\.?\\s*R\\s*\\.?\\s*S\\.?"
+      ],
+      "latin_hint": null,
+      "ipa": null,
+      "tts_arabic": "ARS",
+      "status": "validated",
+      "notes": "Keep the Latin acronym for French TTS; collapse only spaced or dotted letter spellings."
+    },
+    {
+      "id": "cin_expansion",
+      "arabic": "CIN",
+      "dialect": "tunis_greater_tunis",
+      "language": "tn",
+      "kind": "acronym",
+      "aliases": [
+        "CIN",
+        "C.I.N."
+      ],
+      "match_patterns": [
+        "ال(?:ـ)?\\s*C\\s*\\.?\\s*I\\s*\\.?\\s*N\\.?",
+        "C\\s*\\.?\\s*I\\s*\\.?\\s*N\\.?"
+      ],
+      "latin_hint": null,
+      "ipa": null,
+      "tts_arabic": "بطاقة التعريف",
+      "status": "validated",
+      "notes": "Listener-selected spoken expansion; article is included in the match to avoid doubling."
+    },
+    {
+      "id": "cnam_expansion",
+      "arabic": "CNAM",
+      "dialect": "tunis_greater_tunis",
+      "language": "tn",
+      "kind": "acronym",
+      "aliases": [
+        "CNAM",
+        "C.N.A.M."
+      ],
+      "match_patterns": [
+        "C\\s*\\.?\\s*N\\s*\\.?\\s*A\\s*\\.?\\s*M\\.?"
+      ],
+      "latin_hint": null,
+      "ipa": null,
+      "tts_arabic": "الكنام",
+      "status": "validated",
+      "notes": "Listener-selected Tunisian spoken form."
+    },
+    {
+      "id": "cnam_display_context",
+      "arabic": "إكرام",
+      "dialect": "tunis_greater_tunis",
+      "language": "tn",
+      "kind": "contextual",
+      "aliases": [
+        "إكرام",
+        "ايكرام"
+      ],
+      "match_patterns": [],
+      "display_context_patterns": [
+        "C\\s*\\.?\\s*N\\s*\\.?\\s*A\\s*\\.?\\s*M\\.?"
+      ],
+      "latin_hint": null,
+      "ipa": null,
+      "tts_arabic": "الكنام",
+      "status": "validated",
+      "notes": "Correct generated CNAM sound-alike only when the displayed reply mentions CNAM."
+    },
+    {
+      "id": "ars_ghayn_audition_only",
+      "arabic": "آ إر إس",
+      "dialect": "tunis_greater_tunis",
+      "language": "tn",
+      "kind": "acronym",
+      "aliases": [],
+      "match_patterns": [
+        "ARS"
+      ],
+      "latin_hint": null,
+      "ipa": null,
+      "tts_arabic": "آ إغ إس",
+      "status": "needs_native_validation",
+      "notes": "Audition-only French-R/غ hypothesis. Never applied to general Arabic or production text without listening validation."
+    }
+  ]
+}
+
+
+===== SOURCE: backend\scripts\build_pls.py =====
+"""Build a PLS file from validated IPA entries; upload only when explicitly asked."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import sys
+from pathlib import Path
+
+import httpx
+
+from app.core.config import settings
+from app.services.pronunciation import build_pls, get_lexicon
+
+DEFAULT_OUTPUT = Path("pronunciation_out/tunisian.pls")
+
+
+async def _upload(path: Path, content: bytes, name: str) -> int:
+    if not settings.ELEVENLABS_API_KEY:
+        print("FAIL: ELEVENLABS_API_KEY is empty in .env")
+        return 1
+
+    url = f"{settings.ELEVENLABS_BASE_URL.rstrip('/')}/v1/pronunciation-dictionaries/add-from-file"
+    async with httpx.AsyncClient(timeout=90) as client:
+        response = await client.post(
+            url,
+            headers={"xi-api-key": settings.ELEVENLABS_API_KEY},
+            data={
+                "name": name,
+                "description": "Validated Tunisian Arabic IPA pronunciations",
+            },
+            files={"file": (path.name, content, "application/pls+xml")},
+        )
+    if response.status_code != 200:
+        print(
+            f"FAIL uploading pronunciation dictionary: HTTP {response.status_code}: "
+            f"{response.text[:300]}"
+        )
+        return 1
+
+    result = response.json()
+    dictionary_id = result.get("id")
+    version_id = result.get("version_id")
+    if not isinstance(dictionary_id, str) or not isinstance(version_id, str):
+        print("FAIL: upload response did not contain dictionary id and version_id")
+        return 1
+    print(f"Dictionary ID: {dictionary_id}")
+    print(f"Dictionary version: {version_id}")
+    print("Set both ELEVENLABS_PRONUNCIATION_DICT_* values in backend/.env to enable it.")
+    return 0
+
+
+async def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--upload", action="store_true")
+    parser.add_argument("--name", default="ars-tunisian-pronunciation")
+    args = parser.parse_args()
+
+    try:
+        content = build_pls(get_lexicon())
+    except ValueError as exc:
+        print(f"FAIL: {exc}")
+        return 1
+
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_bytes(content)
+    print(f"PLS -> {args.output.resolve()}")
+    if not args.upload:
+        print("Not uploaded. Pass --upload to create a dictionary in ElevenLabs.")
+        return 0
+    if not args.name.strip():
+        print("FAIL: --name must not be empty")
+        return 1
+    return await _upload(args.output, content, args.name.strip())
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))
+
+
+===== SOURCE: backend\scripts\tts_pls_test.py =====
+"""Audition ARS spelling and a temporary IPA pronunciation dictionary.
+
+Running this script makes ElevenLabs requests and creates a persistent temporary
+pronunciation dictionary in the account. The ghayn and IPA readings are hypotheses,
+not production rules.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import html
+import sys
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from urllib.parse import quote
+
+import httpx
+
+from app.core.config import settings
+from scripts.tts_audition import _audio_extension, _response_detail
+
+_PLS_NAMESPACE = "http://www.w3.org/2005/01/pronunciation-lexicon"
+_XML_NAMESPACE = "http://www.w3.org/XML/1998/namespace"
+ET.register_namespace("", _PLS_NAMESPACE)
+
+SENTENCE = (
+    "أهلا بيك في {X}. أنا المساعدة الافتراضية متاع {X}، "
+    "كيفاش نجم نعاونك؟"
+)
+ARS_IPA = "aɛʁɛs"
+GRAPHEMES = ("آ إر إس", "ARS", "آرس")
+VARIANTS = (
+    ("A baseline", "آ إر إس", False),
+    ("B ghayn", "آ إغ إس", False),
+    ("C dictionary spaced", "آ إر إس", True),
+    ("D dictionary Latin", "ARS", True),
+    ("E dictionary unspaced", "آرس", True),
+)
+VOICE_SETTINGS = {"stability": 0.5, "similarity_boost": 1.0}
+OUT = Path("tts_pls_out")
+
+
+@dataclass(frozen=True, slots=True)
+class PlsResult:
+    label: str
+    spelling: str
+    text: str
+    uses_dictionary: bool
+    status: str
+    audio_file: str | None = None
+    detail: str = ""
+
+
+def build_test_pls() -> bytes:
+    root = ET.Element(
+        f"{{{_PLS_NAMESPACE}}}lexicon",
+        {
+            "version": "1.0",
+            "alphabet": "ipa",
+            f"{{{_XML_NAMESPACE}}}lang": "ar",
+        },
+    )
+    for grapheme in GRAPHEMES:
+        lexeme = ET.SubElement(root, f"{{{_PLS_NAMESPACE}}}lexeme")
+        ET.SubElement(lexeme, f"{{{_PLS_NAMESPACE}}}grapheme").text = grapheme
+        phoneme = ET.SubElement(
+            lexeme,
+            f"{{{_PLS_NAMESPACE}}}phoneme",
+            {"alphabet": "ipa"},
+        )
+        phoneme.text = ARS_IPA
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
+def _render_html(results: list[PlsResult], dictionary_id: str, version_id: str) -> str:
+    rows = []
+    for result in results:
+        if result.audio_file:
+            player = (
+                '<audio controls preload="none" '
+                f'aria-label="{html.escape(result.label, quote=True)}" '
+                f'src="{html.escape(result.audio_file, quote=True)}"></audio>'
+            )
+        else:
+            player = (
+                f"<small>{html.escape(result.status)}: "
+                f"{html.escape(result.detail)}</small>"
+            )
+        rows.append(
+            f"<tr><th>{html.escape(result.label)}</th>"
+            f'<td dir="rtl" lang="ar">{html.escape(result.text)}</td>'
+            f"<td>{'yes' if result.uses_dictionary else 'no'}</td>"
+            f"<td>{player}</td></tr>"
+        )
+    return (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        "<title>ARS pronunciation dictionary audition</title><style>"
+        "body{font-family:system-ui,sans-serif;max-width:1100px;margin:auto;padding:20px}"
+        "td,th{border:1px solid #cbd5e1;padding:10px;text-align:left;vertical-align:top}"
+        "table{border-collapse:collapse;width:100%}audio{width:240px}small{color:#9f1239}"
+        "</style></head><body><h1>ARS spelling vs IPA dictionary</h1>"
+        "<p>Model: "
+        f"<strong>{html.escape(settings.ELEVENLABS_MODEL_ID)}</strong>. "
+        f"Stability {VOICE_SETTINGS['stability']:.2f}; "
+        f"similarity {VOICE_SETTINGS['similarity_boost']:.2f}.</p>"
+        f"<p>Temporary dictionary ID: <code>{html.escape(dictionary_id)}</code>; "
+        f"version: <code>{html.escape(version_id)}</code>. "
+        "The French-R/غ and IPA readings are experiments, not validated production rules.</p>"
+        "<table><thead><tr><th>Variant</th><th>Exact text sent</th>"
+        "<th>Dictionary used</th><th>Audio</th></tr></thead>"
+        f"<tbody>{''.join(rows)}</tbody></table>"
+        "<p>After listening, record which variant sounds like French A-R-S, "
+        "whether the IPA dictionary changes the output, and whether غ is a useful approximation.</p>"
+        "</body></html>"
+    )
+
+
+def _render_report(
+    results: list[PlsResult],
+    *,
+    dictionary_id: str,
+    version_id: str,
+    created_at: str,
+) -> str:
+    succeeded = sum(result.status == "OK" for result in results)
+    lines = [
+        "ARS Tunisia pronunciation dictionary audition",
+        f"Generated (UTC): {created_at}",
+        f"Model: {settings.ELEVENLABS_MODEL_ID}",
+        f"Voice settings: stability={VOICE_SETTINGS['stability']:.2f}, "
+        f"similarity_boost={VOICE_SETTINGS['similarity_boost']:.2f}",
+        f"IPA hypothesis: {ARS_IPA}",
+        f"Dictionary ID: {dictionary_id}",
+        f"Dictionary version: {version_id}",
+        f"Requests: {succeeded} succeeded, {len(results) - succeeded} failed",
+        "The test dictionary remains in the ElevenLabs account. Delete/archive it there "
+        "after the audition if it is no longer needed.",
+    ]
+    for result in results:
+        lines.extend(
+            (
+                "",
+                result.label,
+                f"Spelling: {result.spelling}",
+                f"Dictionary used: {'yes' if result.uses_dictionary else 'no'}",
+                f"Exact text sent: {result.text}",
+                f"Status: {result.status}",
+                f"Audio file: {result.audio_file or 'none'}",
+                f"Detail: {result.detail}",
+                "Listener notes: ",
+            )
+        )
+    lines.extend(
+        (
+            "",
+            "LISTENER SUMMARY",
+            "Which variant sounds like French A-R-S? ",
+            "Does the PLS dictionary change the result? Which grapheme matched? ",
+            "Does the غ spelling help, or sound wrong? ",
+            "Other comments: ",
+        )
+    )
+    return "\n".join(lines) + "\n"
+
+
+async def main() -> int:
+    key, voice = settings.ELEVENLABS_API_KEY, settings.ELEVENLABS_VOICE_ID
+    if not key or not voice:
+        print("FAIL: ELEVENLABS_API_KEY or ELEVENLABS_VOICE_ID is empty in .env")
+        return 1
+
+    OUT.mkdir(exist_ok=True)
+    pls_bytes = build_test_pls()
+    (OUT / "ars_test.pls").write_bytes(pls_bytes)
+    base = settings.ELEVENLABS_BASE_URL.rstrip("/")
+    headers = {"xi-api-key": key}
+    dictionary_name = f"ars-tn-test-{datetime.now(UTC):%Y%m%d%H%M%S}"
+    created_at = datetime.now(UTC).isoformat()
+    results: list[PlsResult] = []
+    extension = _audio_extension(settings.ELEVENLABS_OUTPUT_FORMAT)
+
+    async with httpx.AsyncClient(timeout=90) as client:
+        created = await client.post(
+            f"{base}/v1/pronunciation-dictionaries/add-from-file",
+            headers=headers,
+            data={
+                "name": dictionary_name,
+                "description": "Temporary ARS IPA audition; delete/archive after listening",
+            },
+            files={
+                "file": ("ars_test.pls", pls_bytes, "application/pls+xml")
+            },
+        )
+        if created.status_code != 200:
+            print(
+                f"FAIL creating test dictionary: HTTP {created.status_code}: "
+                f"{created.text[:300]}"
+            )
+            return 1
+        created_info = created.json()
+        dictionary_id = created_info.get("id")
+        version_id = created_info.get("version_id")
+        if not isinstance(dictionary_id, str) or not isinstance(version_id, str):
+            print("FAIL: dictionary response did not contain id and version_id")
+            return 1
+        print(f"Created test dictionary {dictionary_id} (version {version_id})")
+        locators = [
+            {
+                "pronunciation_dictionary_id": dictionary_id,
+                "version_id": version_id,
+            }
+        ]
+        voice_url = f"{base}/v1/text-to-speech/{quote(voice, safe='')}"
+
+        for label, spelling, use_dictionary in VARIANTS:
+            text = SENTENCE.replace("{X}", spelling)
+            payload: dict[str, object] = {
+                "text": text,
+                "model_id": settings.ELEVENLABS_MODEL_ID,
+                "voice_settings": VOICE_SETTINGS,
+            }
+            if use_dictionary:
+                payload["pronunciation_dictionary_locators"] = locators
+            try:
+                response = await client.post(
+                    voice_url,
+                    params={"output_format": settings.ELEVENLABS_OUTPUT_FORMAT},
+                    headers=headers,
+                    json=payload,
+                )
+            except httpx.HTTPError as exc:
+                result = PlsResult(
+                    label, spelling, text, use_dictionary, "REQUEST_FAILED",
+                    detail=type(exc).__name__,
+                )
+            else:
+                if response.status_code == 200 and response.content:
+                    filename = f"{label[0]}.{extension}"
+                    (OUT / filename).write_bytes(response.content)
+                    result = PlsResult(
+                        label, spelling, text, use_dictionary, "OK",
+                        audio_file=filename,
+                    )
+                else:
+                    status = (
+                        f"HTTP_{response.status_code}"
+                        if response.status_code != 200
+                        else "EMPTY_AUDIO"
+                    )
+                    result = PlsResult(
+                        label, spelling, text, use_dictionary, status,
+                        detail=_response_detail(response),
+                    )
+            results.append(result)
+            print(f"{label}: {result.status}")
+
+    (OUT / "index.html").write_text(
+        _render_html(results, dictionary_id, version_id), encoding="utf-8"
+    )
+    (OUT / "results.txt").write_text(
+        _render_report(
+            results,
+            dictionary_id=dictionary_id,
+            version_id=version_id,
+            created_at=created_at,
+        ),
+        encoding="utf-8",
+    )
+    succeeded = sum(result.status == "OK" for result in results)
+    print(
+        f"OK {succeeded}, failed {len(results) - succeeded}\n"
+        f"PLS -> {(OUT / 'ars_test.pls').resolve()}\n"
+        f"HTML -> {(OUT / 'index.html').resolve()}\n"
+        f"Report -> {(OUT / 'results.txt').resolve()}"
+    )
+    return 0 if succeeded else 1
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))
+
+
+===== SOURCE: backend\app\services\tts_service.py =====
+"""
+Text-to-speech through ElevenLabs with the cloned voice of the ARS agent (Oumaima).
+
+The orchestrator returns `tts_text` (Arabic script for Darija, plain French otherwise);
+this service turns it into audio. Short, repeated phrases (greeting, transfer message)
+can be cached in Redis (binary client, separate from the app's decode_responses=True one).
+Long replies are split into sentences so the voice WebSocket can start playing early.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import re
+import time
+from collections.abc import AsyncIterator
+from functools import lru_cache
+from typing import Any
+
+import httpx
+import redis.asyncio as aioredis
+
+from app.core.config import settings
+from app.core.exceptions import TTSError, ValidationError
+from app.core.logging import get_logger
+from app.core.metrics import tts_cache, tts_duration
+
+logger = get_logger(__name__)
+
+_SENTENCE_BREAK = re.compile(r"(?<=[.!?؟…])\s+|\n+")
+_SOFT_BREAK = re.compile(r"(?<=[,،;:])\s+")
+_MIN_CHUNK_CHARS = 25
+_MAX_CHUNK_CHARS = 300
+_RETRY_STATUS = {429, 500, 502, 503, 504}
+
+MEDIA_TYPES = {
+    "mp3_44100_128": "audio/mpeg",
+    "pcm_16000": "audio/L16;rate=16000",
+    "pcm_22050": "audio/L16;rate=22050",
+    "pcm_24000": "audio/L16;rate=24000",
+    "ulaw_8000": "audio/basic",
+}
+
+
+def split_for_tts(text: str, *, pack_chars: int = 0) -> list[str]:
+    """Sentence chunks of reasonable size: tiny sentences merge into the next one,
+    oversized ones split on soft punctuation, then on spaces."""
+    pieces: list[str] = []
+    for sentence in _SENTENCE_BREAK.split(text.strip()):
+        sentence = sentence.strip()
+        if not sentence:
+            continue
+        if len(sentence) <= _MAX_CHUNK_CHARS:
+            pieces.append(sentence)
+            continue
+        current = ""
+        for part in _SOFT_BREAK.split(sentence):
+            for word in part.split(" "):
+                if current and len(current) + 1 + len(word) > _MAX_CHUNK_CHARS:
+                    pieces.append(current)
+                    current = word
+                else:
+                    current = f"{current} {word}".strip()
+            if current and len(current) >= _MIN_CHUNK_CHARS:
+                pieces.append(current)
+                current = ""
+        if current:
+            pieces.append(current)
+
+    chunks: list[str] = []
+    carry = ""
+    for piece in pieces:
+        candidate = f"{carry} {piece}".strip()
+        if len(candidate) < _MIN_CHUNK_CHARS:
+            carry = candidate
+        else:
+            chunks.append(candidate)
+            carry = ""
+    if carry:
+        if chunks:
+            chunks[-1] = f"{chunks[-1]} {carry}"
+        else:
+            chunks.append(carry)
+    if pack_chars > 0 and len(chunks) > 2:
+        head, rest = chunks[0], chunks[1:]
+        packed: list[str] = []
+        for piece in rest:
+            if packed and len(packed[-1]) + 1 + len(piece) <= pack_chars:
+                packed[-1] = f"{packed[-1]} {piece}"
+            else:
+                packed.append(piece)
+        chunks = [head, *packed]
+    return chunks
+
+
+class TTSService:
+    def __init__(self) -> None:
+        self._client: httpx.AsyncClient | None = None
+        self._redis: aioredis.Redis | None = None
+
+    # ── Plumbing ─────────────────────────────────────────────────────────────
+    def _require_config(self) -> None:
+        if not settings.ELEVENLABS_API_KEY or not settings.ELEVENLABS_VOICE_ID:
+            raise TTSError("ElevenLabs n'est pas configuré (clé API ou voice id manquant)")
+
+    def _http(self) -> httpx.AsyncClient:
+        if self._client is None:
+            self._client = httpx.AsyncClient(
+                base_url=settings.ELEVENLABS_BASE_URL,
+                headers={"xi-api-key": settings.ELEVENLABS_API_KEY},
+                timeout=httpx.Timeout(settings.TTS_TIMEOUT_SECONDS, connect=5.0),
+            )
+        return self._client
+
+    def _cache(self) -> aioredis.Redis:
+        if self._redis is None:
+            self._redis = aioredis.from_url(settings.REDIS_URL, decode_responses=False)
+        return self._redis
+
+    def _payload(
+        self,
+        text: str,
+        *,
+        previous_text: str | None = None,
+        next_text: str | None = None,
+    ) -> dict[str, Any]:
+        voice_settings: dict[str, Any] = {
+            "stability": settings.ELEVENLABS_STABILITY,
+            "similarity_boost": settings.ELEVENLABS_SIMILARITY,
+            "use_speaker_boost": settings.TTS_USE_SPEAKER_BOOST,
+        }
+        if settings.TTS_STYLE > 0:
+            voice_settings["style"] = settings.TTS_STYLE
+        payload: dict[str, Any] = {
+            "text": text,
+            "model_id": settings.ELEVENLABS_MODEL_ID,
+            "voice_settings": voice_settings,
+        }
+        if settings.TTS_CONTEXT_STITCHING:
+            if previous_text:
+                payload["previous_text"] = previous_text
+            if next_text:
+                payload["next_text"] = next_text
+        if (
+            settings.ELEVENLABS_PRONUNCIATION_DICT_ID
+            and settings.ELEVENLABS_PRONUNCIATION_DICT_VERSION
+        ):
+            payload["pronunciation_dictionary_locators"] = [
+                {
+                    "pronunciation_dictionary_id": settings.ELEVENLABS_PRONUNCIATION_DICT_ID,
+                    "version_id": settings.ELEVENLABS_PRONUNCIATION_DICT_VERSION,
+                }
+            ]
+        return payload
+
+    def _cache_key(
+        self,
+        text: str,
+        *,
+        previous_text: str | None = None,
+        next_text: str | None = None,
+    ) -> str:
+        material = json.dumps(
+            [
+                settings.ELEVENLABS_VOICE_ID,
+                settings.ELEVENLABS_OUTPUT_FORMAT,
+                self._payload(
+                    text, previous_text=previous_text, next_text=next_text
+                ),
+            ],
+            sort_keys=True,
+            ensure_ascii=False,
+        )
+        return "tts:" + hashlib.sha256(material.encode("utf-8")).hexdigest()
+
+    def _validate(self, text: str) -> str:
+        text = text.strip()
+        if not text:
+            raise ValidationError("Texte vide pour la synthèse vocale")
+        if len(text) > settings.TTS_MAX_CHARS:
+            raise ValidationError(f"Texte trop long pour la synthèse (maximum {settings.TTS_MAX_CHARS} caractères)")
+        return text
+
+    @staticmethod
+    def _raise_for_status(response: httpx.Response, body: bytes) -> None:
+        if response.status_code in (401, 403):
+            logger.error("tts_auth_failed", status=response.status_code)
+            raise TTSError("Authentification ElevenLabs refusée")
+        if response.status_code == 422:
+            logger.error("tts_rejected", detail=body[:300].decode("utf-8", "replace"))
+            raise TTSError("Requête de synthèse refusée par ElevenLabs")
+        logger.warning("tts_http_error", status=response.status_code, detail=body[:300].decode("utf-8", "replace"))
+        raise TTSError()
+
+    # ── Synthesis ────────────────────────────────────────────────────────────
+    async def synthesize(
+        self,
+        text: str,
+        *,
+        cache: bool = False,
+        previous_text: str | None = None,
+        next_text: str | None = None,
+    ) -> bytes:
+        """Whole utterance → audio bytes. Use cache=True only for fixed phrases."""
+        self._require_config()
+        text = self._validate(text)
+
+        key = (
+            self._cache_key(
+                text, previous_text=previous_text, next_text=next_text
+            )
+            if cache
+            else ""
+        )
+        if cache:
+            try:
+                hit = await self._cache().get(key)
+            except Exception as exc:
+                logger.warning("tts_cache_read_failed", error=str(exc))
+                hit = None
+            tts_cache.labels(result="hit" if hit else "miss").inc()
+            if hit:
+                return bytes(hit)
+
+        audio = await self._request(
+            text, previous_text=previous_text, next_text=next_text
+        )
+
+        if cache:
+            try:
+                await self._cache().set(key, audio, ex=settings.TTS_CACHE_TTL_SECONDS)
+            except Exception as exc:
+                logger.warning("tts_cache_write_failed", error=str(exc))
+        return audio
+
+    async def _request(
+        self,
+        text: str,
+        *,
+        previous_text: str | None = None,
+        next_text: str | None = None,
+    ) -> bytes:
+        started = time.perf_counter()
+        url = f"/v1/text-to-speech/{settings.ELEVENLABS_VOICE_ID}"
+        params = {"output_format": settings.ELEVENLABS_OUTPUT_FORMAT}
+        last_error: Exception | None = None
+        try:
+            for attempt in range(3):
+                try:
+                    response = await self._http().post(
+                        url,
+                        params=params,
+                        json=self._payload(
+                            text,
+                            previous_text=previous_text,
+                            next_text=next_text,
+                        ),
+                    )
+                except (httpx.TimeoutException, httpx.TransportError) as exc:
+                    last_error = exc
+                else:
+                    if response.status_code == 200 and response.content:
+                        return response.content
+                    if response.status_code not in _RETRY_STATUS:
+                        self._raise_for_status(response, response.content)
+                    last_error = TTSError(f"HTTP {response.status_code}")
+                if attempt < 2:
+                    await asyncio.sleep(0.4 * (2**attempt))
+            logger.error("tts_failed", error=str(last_error))
+            raise TTSError()
+        finally:
+            tts_duration.labels(provider="elevenlabs").observe(time.perf_counter() - started)
+
+    async def stream(
+        self,
+        text: str,
+        *,
+        previous_text: str | None = None,
+        next_text: str | None = None,
+    ) -> AsyncIterator[bytes]:
+        """Audio bytes as ElevenLabs produces them (lowest time-to-first-audio).
+        Errors before the first byte raise TTSError; no retry once audio started."""
+        self._require_config()
+        text = self._validate(text)
+        started = time.perf_counter()
+        url = f"/v1/text-to-speech/{settings.ELEVENLABS_VOICE_ID}/stream"
+        params = {"output_format": settings.ELEVENLABS_OUTPUT_FORMAT}
+        try:
+            async with self._http().stream(
+                "POST",
+                url,
+                params=params,
+                json=self._payload(
+                    text,
+                    previous_text=previous_text,
+                    next_text=next_text,
+                ),
+            ) as response:
+                if response.status_code != 200:
+                    body = await response.aread()
+                    self._raise_for_status(response, body)
+                async for chunk in response.aiter_bytes(chunk_size=4096):
+                    if chunk:
+                        yield chunk
+        except (httpx.TimeoutException, httpx.TransportError) as exc:
+            logger.error("tts_stream_failed", error=str(exc))
+            raise TTSError() from exc
+        finally:
+            tts_duration.labels(provider="elevenlabs").observe(time.perf_counter() - started)
+
+    async def prewarm(self, phrases: list[str]) -> int:
+        """Fill the cache with fixed phrases (greeting, transfer, ...). Returns how many
+        were synthesized or already cached; individual failures are logged, not raised."""
+        done = 0
+        for phrase in phrases:
+            try:
+                await self.synthesize(phrase, cache=True)
+                done += 1
+            except TTSError as exc:
+                logger.warning("tts_prewarm_failed", error=str(exc))
+        return done
+
+    async def close(self) -> None:
+        if self._client is not None:
+            await self._client.aclose()
+        if self._redis is not None:
+            await self._redis.aclose()
+
+
+@lru_cache(maxsize=1)
+def get_tts_service() -> TTSService:
+    return TTSService()
+
+===== SOURCE: backend\tests\unit\test_pronunciation_engine.py =====
+from __future__ import annotations
+
+import app.services.pronunciation.engine as engine
+from app.services.pronunciation import PronunciationEntry, get_lexicon
+from app.services.pronunciation.lexicon import (
+    PronunciationKind,
+    PronunciationStatus,
+)
+
+
+def _entry(
+    *,
+    entry_id: str,
+    arabic: str,
+    kind: PronunciationKind,
+    alias: str,
+    tts_arabic: str,
+    status: PronunciationStatus = "validated",
+    context: tuple[str, ...] = (),
+) -> PronunciationEntry:
+    return PronunciationEntry(
+        id=entry_id,
+        arabic=arabic,
+        dialect="tunis_greater_tunis",
+        language="tn",
+        kind=kind,
+        aliases=(alias,),
+        tts_arabic=tts_arabic,
+        status=status,
+        display_context_patterns=context,
+    )
+
+
+def test_lexicon_loads_validated_and_pending_entries() -> None:
+    entries = get_lexicon()
+
+    assert any(entry.id == "ars_tunisian_alias" and entry.status == "validated" for entry in entries)
+    ghayn = next(entry for entry in entries if entry.id == "ars_ghayn_audition_only")
+    assert ghayn.status == "needs_native_validation"
+    assert ghayn.tts_arabic == "آ إغ إس"
+
+
+def test_native_reviewed_phrases_use_their_approved_tts_forms() -> None:
+    greeting = (
+        "أهلا بيك في آ إر إس. أنا المساعدة الافتراضية متاع آ إر إس، "
+        "كيفاش نجم نعاونك؟"
+    )
+    reimbursement = (
+        "باهي، نجم نسجّلك تعطيل في الرومبورسمون. "
+        "أعطيني من فضلك إسمك الكامل."
+    )
+
+    assert engine.normalize_tts_pronunciation(
+        greeting, display_text=greeting, language="tn"
+    ) == (
+        "أَهْلا بِيك في آ إر إس. أَنا المُساعِدة الافْتِراضِيّة مْتاع آ إر إس، "
+        "كِيفاش نِجَّم نْعاوْنِك؟"
+    )
+    assert engine.normalize_tts_pronunciation(
+        reimbursement, display_text=reimbursement, language="tn"
+    ) == (
+        "باهِي، نِجَّم نْسَجِّلِّك تَعْطِيل في الرُّومْبُورْسْمُون. "
+        "أعْطِينِي مِن فَضْلِك إِسْمِك الكامِل."
+    )
+
+
+def test_only_validated_entries_are_applied(monkeypatch) -> None:
+    pending = _entry(
+        entry_id="test_pending",
+        arabic="word",
+        kind="word",
+        alias="word",
+        tts_arabic="corrected",
+        status="needs_native_validation",
+    )
+    monkeypatch.setattr(engine, "get_lexicon", lambda: (pending,))
+
+    assert engine.normalize_tts_pronunciation(
+        "word", display_text="word", language="tn"
+    ) == "word"
+
+
+def test_phrase_rules_run_before_word_rules(monkeypatch) -> None:
+    phrase = _entry(
+        entry_id="test_phrase",
+        arabic="phrase",
+        kind="phrase",
+        alias="foo bar",
+        tts_arabic="phrase-corrected",
+    )
+    word = _entry(
+        entry_id="test_word",
+        arabic="bar",
+        kind="word",
+        alias="bar",
+        tts_arabic="word-corrected",
+    )
+    monkeypatch.setattr(engine, "get_lexicon", lambda: (word, phrase))
+
+    assert engine.normalize_tts_pronunciation(
+        "foo bar", display_text="foo bar", language="tn"
+    ) == "phrase-corrected"
+
+
+def test_contextual_rule_only_runs_when_display_matches(monkeypatch) -> None:
+    contextual = _entry(
+        entry_id="test_context",
+        arabic="soundalike",
+        kind="contextual",
+        alias="Ikram",
+        tts_arabic="CNAM",
+        context=("CNAM",),
+    )
+    monkeypatch.setattr(engine, "get_lexicon", lambda: (contextual,))
+
+    assert engine.normalize_tts_pronunciation(
+        "Ikram", display_text="Ikram is here", language="tn"
+    ) == "Ikram"
+    assert engine.normalize_tts_pronunciation(
+        "Ikram", display_text="CNAM is here", language="tn"
+    ) == "CNAM"
+
+
+def test_unknown_terms_are_preserved() -> None:
+    assert engine.normalize_tts_pronunciation(
+        "كلمة غير موجودة", display_text="كلمة غير موجودة", language="tn"
+    ) == "كلمة غير موجودة"
+
+
+def test_ghayn_hypothesis_is_not_applied_in_production() -> None:
+    assert engine.normalize_tts_pronunciation(
+        "ARS", display_text="ARS", language="tn"
+    ) == "آ إر إس"
+    assert engine.normalize_tts_pronunciation(
+        "ر", display_text="ر", language="tn"
+    ) == "ر"
+
+
+def test_unicode_canonical_equivalence_is_normalized_before_lookup() -> None:
+    decomposed_spelling = "ا\u0654رس"
+
+    assert engine.normalize_tts_pronunciation(
+        decomposed_spelling,
+        display_text=decomposed_spelling,
+        language="tn",
+    ) == "آ إر إس"
+
+
+===== SOURCE: backend\tests\unit\test_pronunciation_pls.py =====
+from __future__ import annotations
+
+import xml.etree.ElementTree as ET
+
+import pytest
+
+from app.services.pronunciation import PronunciationEntry, build_pls, get_lexicon
+from app.services.pronunciation.lexicon import PronunciationStatus
+from scripts.tts_pls_test import ARS_IPA, GRAPHEMES, build_test_pls
+
+_PLS_NAMESPACE = "http://www.w3.org/2005/01/pronunciation-lexicon"
+
+
+def _entry(
+    *,
+    status: PronunciationStatus = "validated",
+    ipa: str | None = "aɛʁɛs",
+) -> PronunciationEntry:
+    return PronunciationEntry(
+        id="ars",
+        arabic="آ إر إس",
+        dialect="tunis_greater_tunis",
+        language="tn",
+        kind="acronym",
+        aliases=("ARS",),
+        ipa=ipa,
+        tts_arabic="آ إر إس",
+        status=status,
+    )
+
+
+def test_production_pls_contains_only_validated_ipa_rules() -> None:
+    content = build_pls([_entry()])
+    root = ET.fromstring(content)
+
+    assert root.attrib["alphabet"] == "ipa"
+    assert len(root.findall(f"{{{_PLS_NAMESPACE}}}lexeme")) == 2
+    phoneme = root.find(
+        f".//{{{_PLS_NAMESPACE}}}phoneme"
+    )
+    assert phoneme is not None
+    assert phoneme.attrib["alphabet"] == "ipa"
+    assert phoneme.text == "aɛʁɛs"
+
+
+def test_production_pls_excludes_unvalidated_ipa() -> None:
+    with pytest.raises(ValueError, match="No validated IPA"):
+        build_pls([_entry(status="needs_native_validation")])
+
+
+def test_production_pls_rejects_empty_validated_ipa() -> None:
+    with pytest.raises(ValueError, match="No validated IPA"):
+        build_pls([_entry(ipa=None)])
+
+
+def test_current_production_lexicon_has_no_unvalidated_ipa_to_export() -> None:
+    with pytest.raises(ValueError, match="No validated IPA"):
+        build_pls(get_lexicon())
+
+
+def test_ars_audition_pls_is_an_explicit_test_hypothesis() -> None:
+    root = ET.fromstring(build_test_pls())
+    lexemes = root.findall(f"{{{_PLS_NAMESPACE}}}lexeme")
+    graphemes = [
+        lexeme.findtext(f"{{{_PLS_NAMESPACE}}}grapheme")
+        for lexeme in lexemes
+    ]
+
+    assert tuple(graphemes) == GRAPHEMES
+    assert all(
+        lexeme.findtext(f"{{{_PLS_NAMESPACE}}}phoneme") == ARS_IPA
+        for lexeme in lexemes
+    )
+
+
+===== CONFIG.PY PRONUNCIATION / TTS LINES =====
+    ELEVENLABS_STABILITY: float = Field(
+        validation_alias=AliasChoices("ELEVENLABS_STABILITY", "TTS_STABILITY"),
+    ELEVENLABS_SIMILARITY: float = Field(
+            "ELEVENLABS_SIMILARITY", "TTS_SIMILARITY_BOOST"
+    ELEVENLABS_PRONUNCIATION_DICT_ID: str = ""
+    ELEVENLABS_PRONUNCIATION_DICT_VERSION: str = ""
+    TTS_CHUNK_PACK_CHARS: int = Field(default=0, ge=0, le=5000)
+    TTS_CONTEXT_STITCHING: bool = False
+    TTS_STYLE: float = Field(default=0.0, ge=0.0, le=1.0)
+    TTS_USE_SPEAKER_BOOST: bool = True
+    TTS_TIMEOUT_SECONDS: float = Field(default=20.0, ge=2.0, le=120.0)
+    TTS_MAX_CHARS: int = Field(default=1200, ge=50, le=5000)
+    TTS_CACHE_TTL_SECONDS: int = Field(default=604_800, ge=60)
+    VOICE_TTS_CONCURRENCY: int = Field(default=3, ge=1, le=8)
+    def _check_pronunciation_dictionary_locator(self) -> Self:
+        if bool(self.ELEVENLABS_PRONUNCIATION_DICT_ID) != bool(
+            self.ELEVENLABS_PRONUNCIATION_DICT_VERSION
+                "ELEVENLABS_PRONUNCIATION_DICT_ID et "
+                "ELEVENLABS_PRONUNCIATION_DICT_VERSION doivent être définis ensemble"
+
+===== FOLLOW-UP 2026-11-15 =====
+Applied the acronym punctuation fix: terminal periods are no longer part of the ARS/CIN/CNAM replacement patterns, and the dotted CIN/CNAM aliases were removed. Marked both exact-phrase vocalization entries needs_native_validation, so production normalization will preserve the unvocalized text until listening confirms a benefit.
+
+Validation after these changes: 14 targeted pronunciation tests passed with coverage disabled; Ruff passed for the pronunciation package and focused test file; the pronunciation lexicon parsed as JSON and the requested pattern/status assertions passed.
+
+Listening verdicts and the French-origin target vocabulary remain pending user input. This assistant cannot hear the generated audio via the available tools and did not infer subjective results from the audio files or metadata.
+
+===== CURRENT SOURCE: backend\app\services\pronunciation\pls.py =====
+from __future__ import annotations
+
+import xml.etree.ElementTree as ET
+from collections.abc import Iterable
+
+from app.services.pronunciation.lexicon import PronunciationEntry
+
+_PLS_NAMESPACE = "http://www.w3.org/2005/01/pronunciation-lexicon"
+_XML_NAMESPACE = "http://www.w3.org/XML/1998/namespace"
+ET.register_namespace("", _PLS_NAMESPACE)
+
+
+def build_pls(
+    entries: Iterable[PronunciationEntry], *, language: str = "ar"
+) -> bytes:
+    eligible = [
+        entry
+        for entry in entries
+        if entry.status == "validated" and entry.ipa
+    ]
+    if not eligible:
+        raise ValueError("No validated IPA pronunciations are available for PLS export")
+
+    root = ET.Element(
+        f"{{{_PLS_NAMESPACE}}}lexicon",
+        {
+            "version": "1.0",
+            "alphabet": "ipa",
+            f"{{{_XML_NAMESPACE}}}lang": language,
+        },
+    )
+    seen: set[str] = set()
+    for entry in eligible:
+        for grapheme in (entry.arabic, *entry.aliases):
+            if grapheme in seen:
+                continue
+            seen.add(grapheme)
+            lexeme = ET.SubElement(root, f"{{{_PLS_NAMESPACE}}}lexeme")
+            ET.SubElement(lexeme, f"{{{_PLS_NAMESPACE}}}grapheme").text = grapheme
+            phoneme = ET.SubElement(
+                lexeme,
+                f"{{{_PLS_NAMESPACE}}}phoneme",
+                {"alphabet": "ipa"},
+            )
+            phoneme.text = entry.ipa
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
+===== USER LISTENING FEEDBACK (2026-11-15, 13:23 +0100) =====
+ARS PLS audition:
+- A baseline: user identifies this as the correct version.
+- B ghayn: no verdict yet.
+- C dictionary spaced: no verdict yet.
+- D dictionary Latin: no verdict yet.
+- E dictionary unspaced: no verdict yet.
+L1/L1b audition:
+- L1b / plain on eleven_v4_turbo: user confirms the displayed plain line is correct. This is the same text as L1 / plain and does not compare the vocalized L1b.
+- L1 vocalized vs plain: no comparative verdict yet.
+- L1b vocalized: no verdict yet.
+L2:
+- L2 / vocalized on eleven_v4_turbo: user confirms it is correct. The exact phrase rule is now validated in lexicon.json.
+Target vocabulary: no French-origin word/acronym list supplied yet.
+
+===== FINAL LISTENING CLARIFICATION (2026-11-15) =====
+ARS variants:
+- A baseline: user previously identified this as correct.
+- B ghayn: user confirms it says French A-R-S correctly.
+- C dictionary spaced, D dictionary Latin, and E dictionary unspaced: user reports they sound the same as A; no audible dictionary effect.
+- Production choice: keep the current baseline spelling; do not activate the ghayn candidate or pronunciation dictionary.
+Greeting:
+- L1 vocalized vs plain: same.
+- L1b vocalized: reported better, but user chose to keep the current baseline production greeting.
+- L1b plain: confirmed correct previously.
+L2 vocalized on eleven_v4_turbo: confirmed correct; its exact vocalized phrase remains validated in the lexicon.
+French-origin target terms: none supplied.
+
+===== TEMPORARY DICTIONARY CLEANUP =====
+Verified dictionary kMTbKkj8qm6yDB71rWl4 is named ars-tn-test-20261115121249. The attempted API DELETE returned HTTP 405 Method Not Allowed, so the dictionary still exists. Remove/archive it manually in the ElevenLabs dashboard.

@@ -42,7 +42,7 @@ MEDIA_TYPES = {
 }
 
 
-def split_for_tts(text: str) -> list[str]:
+def split_for_tts(text: str, *, pack_chars: int = 0) -> list[str]:
     """Sentence chunks of reasonable size: tiny sentences merge into the next one,
     oversized ones split on soft punctuation, then on spaces."""
     pieces: list[str] = []
@@ -81,6 +81,15 @@ def split_for_tts(text: str) -> list[str]:
             chunks[-1] = f"{chunks[-1]} {carry}"
         else:
             chunks.append(carry)
+    if pack_chars > 0 and len(chunks) > 2:
+        head, rest = chunks[0], chunks[1:]
+        packed: list[str] = []
+        for piece in rest:
+            if packed and len(packed[-1]) + 1 + len(piece) <= pack_chars:
+                packed[-1] = f"{packed[-1]} {piece}"
+            else:
+                packed.append(piece)
+        chunks = [head, *packed]
     return chunks
 
 
@@ -108,23 +117,57 @@ class TTSService:
             self._redis = aioredis.from_url(settings.REDIS_URL, decode_responses=False)
         return self._redis
 
-    def _payload(self, text: str) -> dict[str, Any]:
+    def _payload(
+        self,
+        text: str,
+        *,
+        previous_text: str | None = None,
+        next_text: str | None = None,
+    ) -> dict[str, Any]:
         voice_settings: dict[str, Any] = {
-            "stability": settings.TTS_STABILITY,
-            "similarity_boost": settings.TTS_SIMILARITY_BOOST,
+            "stability": settings.ELEVENLABS_STABILITY,
+            "similarity_boost": settings.ELEVENLABS_SIMILARITY,
             "use_speaker_boost": settings.TTS_USE_SPEAKER_BOOST,
         }
         if settings.TTS_STYLE > 0:
             voice_settings["style"] = settings.TTS_STYLE
-        return {
+        payload: dict[str, Any] = {
             "text": text,
             "model_id": settings.ELEVENLABS_MODEL_ID,
             "voice_settings": voice_settings,
         }
+        if settings.TTS_CONTEXT_STITCHING:
+            if previous_text:
+                payload["previous_text"] = previous_text
+            if next_text:
+                payload["next_text"] = next_text
+        if (
+            settings.ELEVENLABS_PRONUNCIATION_DICT_ID
+            and settings.ELEVENLABS_PRONUNCIATION_DICT_VERSION
+        ):
+            payload["pronunciation_dictionary_locators"] = [
+                {
+                    "pronunciation_dictionary_id": settings.ELEVENLABS_PRONUNCIATION_DICT_ID,
+                    "version_id": settings.ELEVENLABS_PRONUNCIATION_DICT_VERSION,
+                }
+            ]
+        return payload
 
-    def _cache_key(self, text: str) -> str:
+    def _cache_key(
+        self,
+        text: str,
+        *,
+        previous_text: str | None = None,
+        next_text: str | None = None,
+    ) -> str:
         material = json.dumps(
-            [settings.ELEVENLABS_VOICE_ID, settings.ELEVENLABS_OUTPUT_FORMAT, self._payload(text)],
+            [
+                settings.ELEVENLABS_VOICE_ID,
+                settings.ELEVENLABS_OUTPUT_FORMAT,
+                self._payload(
+                    text, previous_text=previous_text, next_text=next_text
+                ),
+            ],
             sort_keys=True,
             ensure_ascii=False,
         )
@@ -150,12 +193,25 @@ class TTSService:
         raise TTSError()
 
     # ── Synthesis ────────────────────────────────────────────────────────────
-    async def synthesize(self, text: str, *, cache: bool = False) -> bytes:
+    async def synthesize(
+        self,
+        text: str,
+        *,
+        cache: bool = False,
+        previous_text: str | None = None,
+        next_text: str | None = None,
+    ) -> bytes:
         """Whole utterance → audio bytes. Use cache=True only for fixed phrases."""
         self._require_config()
         text = self._validate(text)
 
-        key = self._cache_key(text) if cache else ""
+        key = (
+            self._cache_key(
+                text, previous_text=previous_text, next_text=next_text
+            )
+            if cache
+            else ""
+        )
         if cache:
             try:
                 hit = await self._cache().get(key)
@@ -166,7 +222,9 @@ class TTSService:
             if hit:
                 return bytes(hit)
 
-        audio = await self._request(text)
+        audio = await self._request(
+            text, previous_text=previous_text, next_text=next_text
+        )
 
         if cache:
             try:
@@ -175,7 +233,13 @@ class TTSService:
                 logger.warning("tts_cache_write_failed", error=str(exc))
         return audio
 
-    async def _request(self, text: str) -> bytes:
+    async def _request(
+        self,
+        text: str,
+        *,
+        previous_text: str | None = None,
+        next_text: str | None = None,
+    ) -> bytes:
         started = time.perf_counter()
         url = f"/v1/text-to-speech/{settings.ELEVENLABS_VOICE_ID}"
         params = {"output_format": settings.ELEVENLABS_OUTPUT_FORMAT}
@@ -183,7 +247,15 @@ class TTSService:
         try:
             for attempt in range(3):
                 try:
-                    response = await self._http().post(url, params=params, json=self._payload(text))
+                    response = await self._http().post(
+                        url,
+                        params=params,
+                        json=self._payload(
+                            text,
+                            previous_text=previous_text,
+                            next_text=next_text,
+                        ),
+                    )
                 except (httpx.TimeoutException, httpx.TransportError) as exc:
                     last_error = exc
                 else:
@@ -199,7 +271,13 @@ class TTSService:
         finally:
             tts_duration.labels(provider="elevenlabs").observe(time.perf_counter() - started)
 
-    async def stream(self, text: str) -> AsyncIterator[bytes]:
+    async def stream(
+        self,
+        text: str,
+        *,
+        previous_text: str | None = None,
+        next_text: str | None = None,
+    ) -> AsyncIterator[bytes]:
         """Audio bytes as ElevenLabs produces them (lowest time-to-first-audio).
         Errors before the first byte raise TTSError; no retry once audio started."""
         self._require_config()
@@ -208,7 +286,16 @@ class TTSService:
         url = f"/v1/text-to-speech/{settings.ELEVENLABS_VOICE_ID}/stream"
         params = {"output_format": settings.ELEVENLABS_OUTPUT_FORMAT}
         try:
-            async with self._http().stream("POST", url, params=params, json=self._payload(text)) as response:
+            async with self._http().stream(
+                "POST",
+                url,
+                params=params,
+                json=self._payload(
+                    text,
+                    previous_text=previous_text,
+                    next_text=next_text,
+                ),
+            ) as response:
                 if response.status_code != 200:
                     body = await response.aread()
                     self._raise_for_status(response, body)

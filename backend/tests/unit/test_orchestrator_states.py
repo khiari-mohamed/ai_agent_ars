@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.core.exceptions import LLMError
+from app.services.darija_script import DarijaSettings
 from app.services.llm_service import LLMResponse
 from app.services.orchestrator import ConvState, Orchestrator
 
@@ -19,7 +20,7 @@ class FakeLLM:
         self.calls: list[dict] = []
 
     async def complete(self, messages, *, system, **kwargs) -> LLMResponse:
-        self.calls.append({"messages": messages, "system": system})
+        self.calls.append({"messages": messages, "system": system, "kwargs": kwargs})
         item = self._replies.pop(0)
         if isinstance(item, Exception):
             raise item
@@ -34,7 +35,19 @@ def build(monkeypatch: pytest.MonkeyPatch, memory_sessions):
     )
     monkeypatch.setattr("app.services.orchestrator.generate_summary_and_email", AsyncMock())
 
-    def _build(*replies: str | Exception, context: str = "") -> tuple[Orchestrator, FakeLLM]:
+    def _build(
+        *replies: str | Exception,
+        context: str = "",
+        script: str = "arabizi",
+        normalizer_enabled: bool = False,
+    ) -> tuple[Orchestrator, FakeLLM]:
+        async def configured_settings() -> DarijaSettings:
+            return DarijaSettings(script=script, normalizer_enabled=normalizer_enabled)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(
+            "app.services.orchestrator.get_configured_darija_settings",
+            configured_settings,
+        )
         orch = Orchestrator(session_id="s1", conversation_id="00000000-0000-0000-0000-000000000001")
         llm = FakeLLM(*replies)
         orch._llm = llm  # type: ignore[assignment]
@@ -71,6 +84,28 @@ async def test_content_utterance_injects_kb_context(build) -> None:
     assert result["tts_text"].startswith("باهي")
 
 
+async def test_tunisian_normalizer_corrects_before_retrieval_and_keeps_raw_transcript(
+    build, memory_sessions
+) -> None:
+    orch, llm = build(
+        '{"corrected":"n7eb tawdhi7 3ala remboursement"}',
+        TN_REPLY,
+        normalizer_enabled=True,
+    )
+
+    await orch.process("n7eb tawdhi7 3ala remboursmeent")
+
+    assert llm.calls[0]["kwargs"]["provider_name"] == "openai"
+    orch._rag.build_context_for_llm.assert_awaited_once_with(  # type: ignore[attr-defined]
+        "n7eb tawdhi7 3ala remboursement",
+        language=None,
+    )
+    assert llm.calls[1]["messages"][-1]["content"] == "n7eb tawdhi7 3ala remboursement"
+    assert memory_sessions["s1"]["transcript"][0]["content"] == (
+        "n7eb tawdhi7 3ala remboursmeent"
+    )
+
+
 async def test_human_request_escalates_without_llm(build) -> None:
     orch, llm = build()
     result = await orch.process("je veux parler à un conseiller")
@@ -98,3 +133,70 @@ async def test_contract_violation_is_flagged_not_fatal(build) -> None:
     result = await orch.process("Quels documents pour un remboursement ?")
     assert result["degraded"] is True
     assert result["text"].startswith("Bonjour")
+
+
+async def test_mixed_script_reply_is_regenerated_without_tools(build) -> None:
+    mixed = (
+        '{"language":"tn","display_text":"Kifeh nنجم na3awnek ?",'
+        '"tts_text":"كيفاش نجم نعاونك؟"}'
+    )
+    corrected = (
+        '{"language":"tn","display_text":"Kifeh najem na3awnek ?",'
+        '"tts_text":"كيفاش نجم نعاونك؟"}'
+    )
+    orch, llm = build(mixed, corrected)
+
+    result = await orch.process("brabi n7eb na3ref")
+
+    assert len(llm.calls) == 2
+    assert llm.calls[1]["kwargs"]["tools"] is None
+    assert "arabizi" in llm.calls[0]["system"]
+    assert "Kifeh najem na3awnek" in result["text"]
+
+
+async def test_arabizi_fallback_removes_arabic_after_failed_repair(build) -> None:
+    mixed = '{"language":"tn","display_text":"نجم","tts_text":"نجم"}'
+    orch, _ = build(mixed, mixed)
+
+    result = await orch.process("brabi n7eb na3ref")
+
+    assert result["text"] == "njm"
+    assert result["tts_text"] == "نجم"
+    assert result["degraded"] is True
+
+
+async def test_arabic_mode_displays_the_arabic_tts_text(build) -> None:
+    arabizi_reply = (
+        '{"language":"tn","display_text":"Kifeh najem na3awnek ?",'
+        '"tts_text":"كيفاش نجم نعاونك؟"}'
+    )
+    orch, llm = build(arabizi_reply, script="arabic")
+
+    result = await orch.process("brabi n7eb na3ref")
+
+    assert result["text"] == "كيفاش نجم نعاونك؟"
+    assert len(llm.calls) == 1
+
+
+async def test_arabic_mode_pronounces_cnam_as_alknam(build) -> None:
+    reply = (
+        '{"language":"tn","display_text":"CNAM ta3mel remboursement.",'
+        '"tts_text":"إكرام تعمل رومبورسمون."}'
+    )
+    orch, _ = build(reply, script="arabic")
+
+    result = await orch.process("3aslema", language_hint="tn")
+
+    assert result["text"] == "الكنام تعمل رومبورسمون."
+    assert result["tts_text"] == "الكنام تعمل رومبورسمون."
+
+
+async def test_arabic_mode_never_returns_an_empty_reply_without_tts(build) -> None:
+    reply = '{"language":"tn","display_text":"Kifeh najem na3awnek?","tts_text":""}'
+    orch, _ = build(reply, script="arabic")
+
+    result = await orch.process("3aslema", language_hint="tn")
+
+    assert result["text"]
+    assert "عندي مشكلة تقنية" in result["text"]
+    assert result["degraded"] is True

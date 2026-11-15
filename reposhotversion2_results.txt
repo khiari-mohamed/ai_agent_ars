@@ -1,0 +1,57 @@
+ARS Agent IA — Repository Snapshot v2 Results
+Generated: 2026-11-11
+
+Repository and checkpoint
+-------------------------
+Branch: demo/friday-voice
+Latest local commit: 2ac8ba3 fix: constrain bcrypt for Passlib compatibility
+Previous local commit: 7f5f9f5 fix: support CPU Whisper compute types and track knowledge schema
+The two commits above have not been pushed.
+
+Docker and database
+-------------------
+- Docker Engine 29.9.2 is available and reports a Server section.
+- Docker Compose configuration validation passed.
+- Postgres/pgvector and Redis started and reached healthy status.
+- Alembic migrations completed successfully using the backend virtual environment and PYTHONPATH=.
+- Knowledge schema exists locally, imported successfully, and was added to Git.
+- The ignore rule now anchors model weights at /backend/models/; backend/app/models/schemas/knowledge.py is no longer ignored.
+
+Backend startup and health
+--------------------------
+- Starting with WHISPER_DEVICE=auto failed because CTranslate2 selected CUDA, but cublas64_12.dll was unavailable.
+- Starting with a process-only WHISPER_DEVICE=cpu override and PYTHONUTF8=1 succeeded. No .env change was made.
+- STT loaded on CPU using int8 compute in about 4.4 seconds.
+- GET /health: HTTP 200
+  {"status":"ok","database":"ok","redis":"ok","version":"1.0.0"}
+- GET /ready: HTTP 200
+  ready=true; database, extensions, knowledge_base, redis, embedding_model, and stt_model all reported ok.
+  knowledge_docs=4114.
+
+Tests
+-----
+- Backend compileall: passed.
+- Initial full unit suite: 97 passed, 3 failed; total coverage 60.84%, below the configured 80% threshold.
+- Initial failures:
+  1. test_open_circuit_rejects_immediately expected DigiHealthCircuitOpenError instead of CircuitOpenError.
+  2. Arabic-script human-request matching failed.
+  3. Passlib/bcrypt incompatibility raised a ValueError with bcrypt 5.x.
+- Applied the requested circuit-breaker expectation and Arabic matching fixes, added STT compute-type selection and focused tests, and constrained bcrypt to >=4.0.1,<5.
+- Focused verification after changes:
+  python -m pytest tests/unit/test_stt_compute_type.py tests/unit/test_reply_and_filter.py tests/unit/test_circuit_breaker.py tests/unit/test_security.py -q --no-cov
+  Result: 42 passed, 3 warnings in 1.92s.
+- Installed bcrypt 4.3.0 in backend/.venv; password hash/verify test passed.
+
+TTS
+---
+- Configured model: eleven_v4_turbo.
+- Configured output format: mp3_44100_128.
+- ElevenLabs API key is configured locally; its value is not included here.
+- ELEVENLABS_VOICE_ID is not configured, so neither TTS smoke command was run.
+
+Remaining caveats
+-----------------
+- The backend currently runs with the process-only CPU override. The .env setting remains WHISPER_DEVICE=auto.
+- The full backend suite still has not been rerun after the focused fixes.
+- No live LLM chat or TTS provider request was made.
+- Untracked local files (including backend/data, coverage output, retrieval CSVs, dumps, and snapshot text files) were not committed.
