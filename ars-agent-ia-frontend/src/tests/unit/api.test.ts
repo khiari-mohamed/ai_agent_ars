@@ -35,6 +35,19 @@ describe('api', () => {
     expect(init.headers).not.toHaveProperty('Content-Type');
   });
 
+  it('sends multipart data without overriding its boundary header', async () => {
+    fetchMock.mockResolvedValue(json({ id: 'document-1' }, 201));
+    const formData = new FormData();
+    formData.append('file', new Blob(['%PDF-1.7']), 'claim.pdf');
+
+    await api.postForm('/chat/c1/attachments', formData, { 'X-Upload-Token': 'session-token' });
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(init.body).toBe(formData);
+    expect(init.headers).toMatchObject({ 'X-Upload-Token': 'session-token' });
+    expect(init.headers).not.toHaveProperty('Content-Type');
+  });
+
   it('returns undefined on 204 and on empty bodies', async () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
     expect(await api.delete('/x')).toBeUndefined();

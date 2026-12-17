@@ -76,6 +76,7 @@ export function ticketPriorityColor(priority: TicketPriority): string {
 
 export function ticketStatusColor(status: TicketStatus): string {
   const map: Record<TicketStatus, string> = {
+    BROUILLON:            'bg-slate-100 text-slate-600 border-slate-200',
     NOUVEAU:              'bg-blue-50 text-blue-700 border-blue-200',
     EN_COURS:             'bg-amber-50 text-amber-700 border-amber-200',
     EN_ATTENTE_VALIDATION:'bg-purple-50 text-purple-700 border-purple-200',
@@ -98,6 +99,7 @@ export function ticketCategoryLabel(cat: TicketCategory): string {
 
 export function ticketStatusLabel(status: TicketStatus): string {
   const map: Record<TicketStatus, string> = {
+    BROUILLON:            'Brouillon',
     NOUVEAU:              'Nouveau',
     EN_COURS:             'En cours',
     EN_ATTENTE_VALIDATION:'En attente',

@@ -14,7 +14,7 @@ import type {
   Message,
   ConversationSummary,
 } from '@/types/conversation';
-import type { Ticket, TicketFilters } from '@/types/ticket';
+import type { Ticket, TicketDocument, TicketFilters } from '@/types/ticket';
 
 export type DarijaScript = 'arabizi' | 'arabic';
 
@@ -159,17 +159,33 @@ function mapEmailDraft(draft: {
   };
 }
 
+interface ApiTicketAttachment {
+  id: string;
+  name: string;
+  mime_type: string;
+  size_bytes: number;
+  created_at: string;
+}
+
 interface ApiTicket {
   id: string;
+  reference: string;
   crm_id: string | null;
   conversation_id: string | null;
-  assure_cin: string;
-  assure_nom_complet: string;
+  assure_cin: string | null;
+  assure_nom_complet: string | null;
+  assure_telephone: string | null;
+  societe: string | null;
+  matricule: string | null;
+  numero_bs: string | null;
   category: Ticket['category'];
   priority: Ticket['priority'];
   status: Ticket['status'];
-  subject: string;
-  description: string;
+  subject: string | null;
+  description: string | null;
+  intake: Record<string, unknown>;
+  channel: string | null;
+  language: string | null;
   assigned_to: string | null;
   created_at: string;
   updated_at: string;
@@ -178,16 +194,25 @@ interface ApiTicket {
 function mapTicket(ticket: ApiTicket): Ticket {
   return {
     id: ticket.id,
+    reference: ticket.reference,
     crmId: ticket.crm_id,
     conversationId: ticket.conversation_id,
     assureCin: ticket.assure_cin,
     assureNomComplet: ticket.assure_nom_complet,
+    assureTelephone: ticket.assure_telephone,
+    societe: ticket.societe,
+    matricule: ticket.matricule,
+    numeroBs: ticket.numero_bs,
     category: ticket.category,
     priority: ticket.priority,
     status: ticket.status,
     subject: ticket.subject,
     description: ticket.description,
+    intake: ticket.intake,
+    channel: ticket.channel,
+    language: ticket.language,
     assignedTo: ticket.assigned_to,
+    documents: [],
     createdAt: ticket.created_at,
     updatedAt: ticket.updated_at,
   };
@@ -398,6 +423,23 @@ export const adminApi = {
 
   updateTicketStatus: async (id: string, status: Ticket['status']) =>
     mapTicket(await api.patch<ApiTicket>(`/admin/tickets/${id}`, { status }, getToken())),
+
+  listTicketAttachments: async (ticketId: string): Promise<TicketDocument[]> => {
+    const documents = await api.get<ApiTicketAttachment[]>(
+      `/admin/tickets/${ticketId}/attachments`,
+      getToken(),
+    );
+    return documents.map((document) => ({
+      id: document.id,
+      name: document.name,
+      mimeType: document.mime_type,
+      sizeBytes: document.size_bytes,
+      createdAt: document.created_at,
+    }));
+  },
+
+  downloadTicketAttachment: (attachmentId: string) =>
+    api.getBlob(`/admin/attachments/${attachmentId}/download`, getToken()),
 
   updateTicket: async (
     id: string,

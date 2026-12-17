@@ -7,6 +7,7 @@ from app.core.exceptions import AppError
 from app.core.logging import get_logger
 from app.models.schemas.conversation import WSIncomingMessage
 from app.routers.chat_session import ConversationWebSocketSession
+from app.services.attachment_service import make_upload_token
 from app.services.orchestrator import Orchestrator
 
 router = APIRouter(tags=["chat"])
@@ -30,7 +31,13 @@ async def websocket_chat(websocket: WebSocket) -> None:
 
     finished = False
     try:
-        await session.send("session", {"conversationId": session.conversation_id})
+        await session.send(
+            "session",
+            {
+                "conversationId": session.conversation_id,
+                "uploadToken": make_upload_token(session.conversation_id),
+            },
+        )
         greeting = await orch.greeting()
         await session.persist_turn(None, greeting)
         await session.send_reply(greeting)
@@ -38,12 +45,18 @@ async def websocket_chat(websocket: WebSocket) -> None:
         while True:
             raw = await websocket.receive_text()
             if len(raw) > _MAX_FRAME_CHARS:
-                await session.send("error", {"code": "MESSAGE_TOO_LARGE", "message": "Message trop long"})
+                await session.send(
+                    "error",
+                    {"code": "MESSAGE_TOO_LARGE", "message": "Message trop long"},
+                )
                 continue
             try:
                 msg = WSIncomingMessage.model_validate_json(raw)
             except (ValidationError, ValueError):
-                await session.send("error", {"code": "INVALID_MESSAGE", "message": "Message invalide"})
+                await session.send(
+                    "error",
+                    {"code": "INVALID_MESSAGE", "message": "Message invalide"},
+                )
                 continue
 
             if msg.type == "close":
@@ -62,7 +75,13 @@ async def websocket_chat(websocket: WebSocket) -> None:
                 continue
             except Exception:
                 logger.error("turn_failed", conversation_id=session.conversation_id, exc_info=True)
-                await session.send("error", {"code": "INTERNAL_ERROR", "message": "Une erreur est survenue, veuillez réessayer."})
+                await session.send(
+                    "error",
+                    {
+                        "code": "INTERNAL_ERROR",
+                        "message": "Une erreur est survenue, veuillez réessayer.",
+                    },
+                )
                 continue
             finally:
                 await session.send("typing", {"isTyping": False})
@@ -78,11 +97,21 @@ async def websocket_chat(websocket: WebSocket) -> None:
         logger.info("ws_disconnected", conversation_id=session.conversation_id)
     except Exception:
         logger.error("ws_error", conversation_id=session.conversation_id, exc_info=True)
-        await session.send("error", {"code": "INTERNAL_ERROR", "message": "Une erreur interne est survenue"})
+        await session.send(
+            "error",
+            {
+                "code": "INTERNAL_ERROR",
+                "message": "Une erreur interne est survenue",
+            },
+        )
     finally:
         if not finished:
             try:
                 await orch.abandon()
             except Exception as exc:
-                logger.error("abandon_failed", error=str(exc), conversation_id=session.conversation_id)
+                logger.error(
+                    "abandon_failed",
+                    error=str(exc),
+                    conversation_id=session.conversation_id,
+                )
         await session.audit_close(action="close_websocket")

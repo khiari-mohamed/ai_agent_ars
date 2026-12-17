@@ -1,0 +1,33 @@
+Chat document upload implementation
+===================================
+
+Backend
+-------
+- WebSocket chat sessions send an HMAC upload token bound to the conversation ID.
+- POST /api/chat/{conversation_id}/attachments accepts multipart file uploads.
+- GET /api/chat/{conversation_id}/attachments lists attachments for the chat.
+- DELETE /api/chat/{conversation_id}/attachments/{attachment_id} removes an attachment.
+- GET /api/admin/tickets/{ticket_id}/attachments lists staff-visible attachments.
+- GET /api/admin/attachments/{attachment_id}/download downloads an attachment.
+- Supported types: PDF, JPEG, PNG, and WebP, detected from file content.
+- Limits: 5 MB per file; 5 files per conversation by default.
+- Identical files in one conversation are deduplicated by SHA-256.
+- Storage: private var/uploads/<conversation-id>/<random-id>.<extension>.
+- Display names are sanitized; content is not sent to the LLM or logs.
+- Database table: ticket_attachments, migration 007_ticket_attachments.
+- The upload folder must be mounted persistently in containers.
+- Virus scanning and reverse-proxy body/rate limits remain deployment requirements.
+
+Frontend
+--------
+- The chat protocol parses uploadToken from the session event.
+- The chat composer provides a paperclip file picker for PDF/JPG/PNG/WebP.
+- Client validation covers count and 5 MB size.
+- Error codes are displayed as French upload errors.
+- The Admin Tickets page has a document-list dialog and authenticated blob download.
+
+Validation
+----------
+- Run backend unit tests: python -m pytest -q --no-cov tests/unit/test_attachments.py
+- Apply migration: python -m alembic upgrade head
+- Run frontend tests/build/lint.

@@ -17,6 +17,7 @@ export class ApiError extends Error {
 export interface RequestOptions {
   signal?: AbortSignal;
   timeoutMs?: number;
+  headers?: Record<string, string>;
 }
 
 let unauthorizedHandler: (() => void) | null = null;
@@ -35,6 +36,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
 const asString = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
+const isFormData = (value: unknown): value is FormData => value instanceof FormData;
 
 /** Handles {code,message}, FastAPI {detail: string}, {detail: {code,message}} and 422 {detail: [{msg}]}. */
 function parseErrorBody(body: unknown, status: number): ParsedError {
@@ -68,8 +70,10 @@ async function request<T>(
   options: RequestOptions = {},
 ): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const multipartBody = isFormData(body);
+  if (body !== undefined && !multipartBody) headers['Content-Type'] = 'application/json';
   if (token) headers['Authorization'] = `Bearer ${token}`;
+  Object.assign(headers, options.headers);
 
   const controller = new AbortController();
   let timedOut = false;
@@ -91,7 +95,7 @@ async function request<T>(
       response = await fetch(`${API_BASE}${path}`, {
         method,
         headers,
-        body: body !== undefined ? JSON.stringify(body) : null,
+        body: body === undefined ? null : multipartBody ? body : JSON.stringify(body),
         credentials: 'same-origin',
         signal: controller.signal,
       });
@@ -126,11 +130,66 @@ async function request<T>(
   }
 }
 
+async function requestBlob(path: string, token?: string, options: RequestOptions = {}): Promise<Blob> {
+  const headers: Record<string, string> = { Accept: '*/*', ...options.headers };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+
+  const external = options.signal;
+  const onExternalAbort = () => controller.abort();
+  if (external) {
+    if (external.aborted) controller.abort();
+    else external.addEventListener('abort', onExternalAbort, { once: true });
+  }
+
+  try {
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE}${path}`, {
+        method: 'GET',
+        headers,
+        credentials: 'same-origin',
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (timedOut) throw new ApiError(0, 'TIMEOUT', 'La requête a expiré. Veuillez réessayer.');
+      if (external?.aborted) throw error;
+      throw new ApiError(0, 'NETWORK_ERROR', 'Impossible de joindre le serveur.');
+    }
+
+    if (!response.ok) {
+      let parsed: ParsedError = { code: 'UNKNOWN_ERROR', message: `HTTP ${response.status}` };
+      try {
+        parsed = parseErrorBody(await response.json(), response.status);
+      } catch {
+        // Non-JSON error body: keep the HTTP status message.
+      }
+      if (response.status === 401 && token) unauthorizedHandler?.();
+      throw new ApiError(response.status, parsed.code, parsed.message);
+    }
+
+    return await response.blob();
+  } finally {
+    window.clearTimeout(timer);
+    external?.removeEventListener('abort', onExternalAbort);
+  }
+}
+
 export const api = {
   get: <T>(path: string, token?: string, options?: RequestOptions) =>
     request<T>('GET', path, undefined, token, options),
   post: <T>(path: string, body: unknown, token?: string, options?: RequestOptions) =>
     request<T>('POST', path, body, token, options),
+  postForm: <T>(path: string, body: FormData, headers: Record<string, string>, options?: RequestOptions) =>
+    request<T>('POST', path, body, undefined, { ...options, headers }),
+  getBlob: (path: string, token?: string, options?: RequestOptions) =>
+    requestBlob(path, token, options),
   put: <T>(path: string, body: unknown, token?: string, options?: RequestOptions) =>
     request<T>('PUT', path, body, token, options),
   patch: <T>(path: string, body: unknown, token?: string, options?: RequestOptions) =>

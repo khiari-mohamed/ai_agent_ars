@@ -1,4 +1,12 @@
-import type { ClosedReason, ConversationStatus, ReplyLanguage, SentimentLabel } from '@/types/conversation';
+import type {
+  ClosedReason,
+  ConversationStatus,
+  ReplyLanguage,
+  SentimentLabel,
+  TicketCard,
+  TicketCardField,
+  TicketFieldKey,
+} from '@/types/conversation';
 
 export type Transport = 'chat' | 'voice';
 export type AudioInputFormat = 'webm' | 'mp4' | 'container' | 'pcm16';
@@ -14,13 +22,20 @@ export interface ServerMessage {
   ttsText: string;
   language: ReplyLanguage;
   ticketId: string | null;
+  ticketCard: TicketCard | null;
   timestamp: string;
   tokensUsed: number | null;
   toolName: string | null;
 }
 
 export type ServerEvent =
-  | { type: 'session'; conversationId: string; inputFormats: string[]; outputFormat: string | null }
+  | {
+      type: 'session';
+      conversationId: string;
+      uploadToken: string | null;
+      inputFormats: string[];
+      outputFormat: string | null;
+    }
   | { type: 'message'; message: ServerMessage }
   | { type: 'typing'; isTyping: boolean }
   | { type: 'sentiment'; score: number; label: SentimentLabel }
@@ -97,6 +112,66 @@ const num = (v: unknown, fallback = 0): number => (typeof v === 'number' && Numb
 const strOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 const numOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
+const TICKET_FIELD_KEYS: readonly string[] = [
+  'societe',
+  'adherent_nom',
+  'cin',
+  'matricule',
+  'numero_bs',
+  'objet',
+];
+
+function isTicketFieldKey(value: unknown): value is TicketFieldKey {
+  return typeof value === 'string' && TICKET_FIELD_KEYS.includes(value);
+}
+
+function parseTicketCard(value: unknown): TicketCard | null {
+  if (!isObj(value)) return null;
+  const status = value.status;
+  if (status !== 'collecting' && status !== 'confirming' && status !== 'created') return null;
+  if (!isObj(value.progress) || !Array.isArray(value.fields)) return null;
+  const filled = numOrNull(value.progress.filled);
+  const total = numOrNull(value.progress.total);
+  if (
+    filled === null ||
+    total === null ||
+    !Number.isInteger(filled) ||
+    !Number.isInteger(total) ||
+    total !== TICKET_FIELD_KEYS.length
+  ) {
+    return null;
+  }
+  const fields: TicketCardField[] = [];
+  for (const item of value.fields) {
+    if (!isObj(item) || !isTicketFieldKey(item.key)) {
+      return null;
+    }
+    if (item.value !== null && typeof item.value !== 'string') return null;
+    if (typeof item.filled !== 'boolean') return null;
+    fields.push({
+      key: item.key,
+      value: item.value,
+      filled: item.filled,
+    });
+  }
+  if (
+    fields.length !== total ||
+    filled < 0 ||
+    filled > total ||
+    filled !== fields.filter((field) => field.filled).length
+  ) {
+    return null;
+  }
+  const reference = value.reference;
+  if (reference !== null && typeof reference !== 'string') return null;
+  return {
+    status,
+    reference,
+    progress: { filled, total },
+    fields,
+  };
+}
+
 /** Returns null for malformed or unknown events: callers just ignore them. */
 export function parseServerEvent(raw: string): ServerEvent | null {
   let parsed: unknown;
@@ -115,6 +190,7 @@ export function parseServerEvent(raw: string): ServerEvent | null {
       return {
         type: 'session',
         conversationId,
+        uploadToken: strOrNull(d.uploadToken),
         inputFormats: Array.isArray(d.inputFormats) ? d.inputFormats.filter((f): f is string => typeof f === 'string') : [],
         outputFormat: strOrNull(d.outputFormat),
       };
@@ -134,6 +210,7 @@ export function parseServerEvent(raw: string): ServerEvent | null {
           ttsText: str(d.ttsText, content),
           language: toReplyLanguage(d.language),
           ticketId: strOrNull(d.ticketId),
+          ticketCard: parseTicketCard(d.ticketCard),
           timestamp: str(d.timestamp, new Date().toISOString()),
           tokensUsed: numOrNull(d.tokensUsed),
           toolName: strOrNull(d.toolName),

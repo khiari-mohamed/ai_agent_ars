@@ -8,6 +8,22 @@ export type MessageRole = 'user' | 'assistant' | 'system' | 'tool';
 export type ConversationResult = 'RESOLU' | 'ESCALADE' | 'ABANDONNE';
 export type ClosedReason = 'RESOLVED' | 'TIMEOUT' | 'ESCALATED' | 'CONNECTION_LOST';
 
+export type TicketCardStatus = 'collecting' | 'confirming' | 'created';
+export type TicketFieldKey = 'societe' | 'adherent_nom' | 'cin' | 'matricule' | 'numero_bs' | 'objet';
+
+export interface TicketCardField {
+  key: TicketFieldKey;
+  value: string | null;
+  filled: boolean;
+}
+
+export interface TicketCard {
+  status: TicketCardStatus;
+  reference: string | null;
+  progress: { filled: number; total: number };
+  fields: TicketCardField[];
+}
+
 export interface Message {
   id: string;
   conversationId: string;
@@ -16,6 +32,7 @@ export interface Message {
   ttsText?: string;
   language?: 'fr' | 'tn' | 'ar-TN';
   ticketId?: string | null;
+  ticketCard?: TicketCard | null;
   timestamp: string; // ISO8601
   tokensUsed: number | null;
   toolName: string | null;

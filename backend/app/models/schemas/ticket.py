@@ -8,20 +8,35 @@ from pydantic import BaseModel, Field
 
 TicketCategory = Literal["RECLAMATION", "INFORMATION", "ELIGIBILITE", "TECHNIQUE", "AUTRE"]
 TicketPriority = Literal["LOW", "MEDIUM", "HIGH", "URGENT"]
-TicketStatus = Literal["NOUVEAU", "EN_COURS", "EN_ATTENTE_VALIDATION", "RESOLU", "FERME"]
+TicketStatus = Literal[
+    "BROUILLON",
+    "NOUVEAU",
+    "EN_COURS",
+    "EN_ATTENTE_VALIDATION",
+    "RESOLU",
+    "FERME",
+]
 
 
 class TicketSchema(BaseModel):
     id: UUID
+    reference: str
     crm_id: str | None = None
     conversation_id: UUID | None = None
-    assure_cin: str
-    assure_nom_complet: str
+    assure_cin: str | None = None
+    assure_nom_complet: str | None = None
+    assure_telephone: str | None = None
+    societe: str | None = None
+    matricule: str | None = None
+    numero_bs: str | None = None
     category: TicketCategory
     priority: TicketPriority
     status: TicketStatus
-    subject: str
-    description: str
+    subject: str | None = None
+    description: str | None = None
+    intake: dict[str, Any] = Field(default_factory=dict)
+    channel: str | None = None
+    language: str | None = None
     email_draft: dict[str, Any] | None = None
     assigned_to: UUID | None = None
     created_at: datetime

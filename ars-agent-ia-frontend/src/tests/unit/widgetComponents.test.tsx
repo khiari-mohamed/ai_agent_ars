@@ -1,9 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import MessageBubble from '@/widget/components/MessageBubble';
 import MessageInput from '@/widget/components/MessageInput';
 import SentimentPulse from '@/widget/components/SentimentPulse';
+import TicketCard from '@/widget/components/TicketCard';
 import type { Message } from '@/types/conversation';
 
 const msg = (over: Partial<Message> = {}): Message => ({
@@ -15,6 +16,26 @@ const msg = (over: Partial<Message> = {}): Message => ({
   tokensUsed: null,
   toolName: null,
   ...over,
+});
+
+const ticketCard = {
+  status: 'confirming' as const,
+  reference: null,
+  progress: { filled: 2, total: 6 },
+  fields: [
+    { key: 'societe' as const, value: 'Demo ARS', filled: true },
+    { key: 'adherent_nom' as const, value: 'Sana Test', filled: true },
+    { key: 'cin' as const, value: '87654321', filled: true },
+    { key: 'matricule' as const, value: null, filled: false },
+    { key: 'numero_bs' as const, value: null, filled: false },
+    { key: 'objet' as const, value: null, filled: false },
+  ],
+};
+
+const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+afterEach(() => {
+  if (clipboardDescriptor) Object.defineProperty(navigator, 'clipboard', clipboardDescriptor);
+  else Reflect.deleteProperty(navigator, 'clipboard');
 });
 
 describe('MessageBubble', () => {
@@ -88,6 +109,69 @@ describe('MessageInput', () => {
     render(<MessageInput onSend={() => true} disabled />);
     expect(screen.getByLabelText('Message')).toBeDisabled();
   });
+
+  it('passes selected attachments to the upload handler', async () => {
+    const user = userEvent.setup();
+    const onUploadFiles = vi.fn();
+    const file = new File(['%PDF-1.7'], 'claim.pdf', { type: 'application/pdf' });
+    render(<MessageInput onSend={() => true} onUploadFiles={onUploadFiles} />);
+
+    await user.upload(screen.getByLabelText('Choisir des documents à joindre'), file);
+
+    expect(onUploadFiles).toHaveBeenCalledWith([file]);
+  });
+
+  it('shows attachment size and wires retry and remove actions', async () => {
+    const user = userEvent.setup();
+    const onRetryUpload = vi.fn();
+    const onRemoveUpload = vi.fn();
+    const item = {
+      id: 'upload-1',
+      name: 'claim.pdf',
+      sizeBytes: 1500,
+      status: 'error' as const,
+      message: 'Temporary upload failure',
+      retryable: true,
+    };
+    render(
+      <MessageInput
+        onSend={() => true}
+        onUploadFiles={() => undefined}
+        onRetryUpload={onRetryUpload}
+        onRemoveUpload={onRemoveUpload}
+        uploadItems={[item]}
+      />,
+    );
+
+    expect(screen.getByText('2 Ko')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Réessayer' }));
+    await user.click(screen.getByRole('button', { name: 'Retirer claim.pdf' }));
+
+    expect(onRetryUpload).toHaveBeenCalledWith(item);
+    expect(onRemoveUpload).toHaveBeenCalledWith(item);
+  });
+
+  it('does not offer retry for a non-retryable validation error', () => {
+    render(
+      <MessageInput
+        onSend={() => true}
+        onUploadFiles={() => undefined}
+        onRetryUpload={() => undefined}
+        uploadItems={[
+          {
+            id: 'upload-2',
+            name: 'unsafe.exe',
+            sizeBytes: 4,
+            status: 'error',
+            message: 'Format non pris en charge.',
+            retryable: false,
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Réessayer' })).not.toBeInTheDocument();
+  });
 });
 
 describe('SentimentPulse', () => {
@@ -98,5 +182,74 @@ describe('SentimentPulse', () => {
     expect(screen.getByTestId('sentiment-fill')).toHaveStyle({ width: '100%' });
     rerender(<SentimentPulse score={-5} label="INSATISFAIT" />);
     expect(screen.getByTestId('sentiment-fill')).toHaveStyle({ width: '0%' });
+  });
+
+  describe('TicketCard', () => {
+    it('shows progress, missing fields, and chat confirmation actions', async () => {
+      const user = userEvent.setup();
+      const onSendMessage = vi.fn(() => true);
+      render(<TicketCard card={ticketCard} language="fr" onSendMessage={onSendMessage} />);
+
+      expect(screen.getByText('À confirmer')).toBeInTheDocument();
+      expect(screen.getByText('2 sur 6 informations recueillies')).toBeInTheDocument();
+      expect(screen.getAllByText('À fournir')).toHaveLength(3);
+      await user.click(screen.getByRole('button', { name: 'Oui, c’est correct' }));
+      expect(onSendMessage).toHaveBeenCalledWith('Oui, c’est correct.');
+    });
+
+    it('keeps voice confirmation read-only and directs the caller to confirm aloud', () => {
+      render(<TicketCard card={ticketCard} language="fr" />);
+
+      expect(screen.getByText('Vous pouvez confirmer oralement.')).toBeInTheDocument();
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    });
+
+    it('does not show quick replies while still collecting fields', () => {
+      render(
+        <TicketCard
+          card={{ ...ticketCard, status: 'collecting' }}
+          language="fr"
+          onSendMessage={() => true}
+        />,
+      );
+
+      expect(screen.getByText('Informations en cours')).toBeInTheDocument();
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    });
+
+    it('uses the supplied Arabic waiting-for-confirmation label', () => {
+      render(<TicketCard card={ticketCard} language="tn" />);
+
+      expect(screen.getByText('في انتظار التأكيد')).toBeInTheDocument();
+      expect(screen.queryByText('تستحقّ التأكيد')).not.toBeInTheDocument();
+    });
+
+    it('shows the created reference, masks CIN, and copies the plain reference', async () => {
+      const user = userEvent.setup();
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText },
+      });
+      const card = {
+        ...ticketCard,
+        status: 'created' as const,
+        reference: 'TKT-000004',
+        progress: { filled: 6, total: 6 },
+        fields: ticketCard.fields.map((field) =>
+          field.key === 'cin'
+            ? { ...field, value: '87654321', filled: true }
+            : { ...field, value: field.value ?? 'test value', filled: true },
+        ),
+      };
+      render(<TicketCard card={card} language="fr" />);
+
+      expect(screen.getByText('TKT-000004')).toBeInTheDocument();
+      expect(screen.getByText('•••• 4321')).toBeInTheDocument();
+      expect(screen.queryByText('87654321')).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Copier la référence' }));
+      expect(writeText).toHaveBeenCalledWith('TKT-000004');
+      expect(screen.getByText('Référence copiée.')).toBeInTheDocument();
+    });
   });
 });

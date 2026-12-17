@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { Send } from 'lucide-react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react';
+import { Paperclip, Send } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { MAX_TEXT_LENGTH } from '@/lib/ws/protocol';
 
@@ -9,14 +9,38 @@ interface MessageInputProps {
   disabled?: boolean;
   /** Agent is answering: the user can keep typing but cannot send yet. */
   busy?: boolean;
+  onUploadFiles?: (files: File[]) => void;
+  onRemoveUpload?: (item: ChatUploadItem) => void;
+  onRetryUpload?: (item: ChatUploadItem) => void;
+  uploadItems?: ChatUploadItem[];
+}
+
+export interface ChatUploadItem {
+  id: string;
+  name: string;
+  sizeBytes: number;
+  status: 'uploading' | 'uploaded' | 'error';
+  message?: string;
+  attachmentId?: string;
+  retryable?: boolean;
 }
 
 const MAX_HEIGHT_PX = 120;
 const COUNTER_THRESHOLD = MAX_TEXT_LENGTH * 0.8;
+const ACCEPTED_FILES = '.pdf,.jpg,.jpeg,.png,.webp';
 
-export default function MessageInput({ onSend, disabled = false, busy = false }: MessageInputProps) {
+export default function MessageInput({
+  onSend,
+  disabled = false,
+  busy = false,
+  onUploadFiles,
+  onRemoveUpload,
+  onRetryUpload,
+  uploadItems = [],
+}: MessageInputProps) {
   const [value, setValue] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const canSend = value.trim().length > 0 && !disabled && !busy;
 
   useEffect(() => {
@@ -50,8 +74,14 @@ export default function MessageInput({ onSend, disabled = false, busy = false }:
     }
   };
 
+  const handleFiles = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.currentTarget.files ?? []);
+    event.currentTarget.value = '';
+    onUploadFiles?.(files);
+  };
+
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-1">
+    <form onSubmit={handleSubmit} className="flex flex-col gap-2">
       <div className="flex items-end gap-2">
         <textarea
           ref={textareaRef}
@@ -89,6 +119,74 @@ export default function MessageInput({ onSend, disabled = false, busy = false }:
           <Send className="h-4 w-4" aria-hidden />
         </button>
       </div>
+      {onUploadFiles && (
+        <div className="flex flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={disabled || busy}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-slate-600 hover:bg-white/60 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Paperclip className="h-3.5 w-3.5" aria-hidden />
+              Joindre des documents
+            </button>
+            <span className="text-2xs text-slate-500">
+              PDF, JPG, PNG ou WebP · 5 Mo maximum · 5 fichiers
+            </span>
+          </div>
+          <p className="px-2 text-2xs text-slate-500">
+            N’ajoutez que des documents que vous acceptez de partager avec l’ARS.
+          </p>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept={ACCEPTED_FILES}
+            multiple
+            onChange={handleFiles}
+            className="sr-only"
+            aria-label="Choisir des documents à joindre"
+          />
+          {uploadItems.length > 0 && (
+            <ul className="space-y-1 px-2" aria-live="polite">
+              {uploadItems.map((item) => (
+                <li
+                  key={item.id}
+                  className={cn(
+                    'flex min-w-0 items-center gap-2 text-2xs',
+                    item.status === 'error' ? 'text-red-600' : 'text-slate-600',
+                  )}
+                >
+                  <span className="max-w-[45%] truncate" title={item.name} dir="auto">{item.name}</span>
+                  <span>{formatFileSize(item.sizeBytes)}</span>
+                  <span>{item.message ?? (item.status === 'uploading' ? 'Envoi…' : 'Joint')}</span>
+                  {item.status === 'error' && item.retryable && onRetryUpload && (
+                    <button
+                      type="button"
+                      onClick={() => onRetryUpload(item)}
+                      disabled={disabled || busy}
+                      className="underline underline-offset-2 disabled:opacity-50"
+                    >
+                      Réessayer
+                    </button>
+                  )}
+                  {item.status !== 'uploading' && onRemoveUpload && (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveUpload(item)}
+                      disabled={disabled || busy}
+                      aria-label={`Retirer ${item.name}`}
+                      className="underline underline-offset-2 disabled:opacity-50"
+                    >
+                      Retirer
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       {value.length >= COUNTER_THRESHOLD && (
         <span className="self-end pr-1 text-2xs text-slate-400" aria-live="polite">
           {value.length}/{MAX_TEXT_LENGTH}
@@ -96,4 +194,9 @@ export default function MessageInput({ onSend, disabled = false, busy = false }:
       )}
     </form>
   );
+}
+
+function formatFileSize(sizeBytes: number): string {
+  if (sizeBytes < 1024) return `${sizeBytes} o`;
+  return `${Math.ceil(sizeBytes / 1024)} Ko`;
 }

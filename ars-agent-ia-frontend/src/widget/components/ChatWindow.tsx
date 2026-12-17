@@ -2,15 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { LogOut, MessageSquare, Mic, Minus, RefreshCw, Volume2 } from 'lucide-react';
 import { useConversationStore } from '@/store/conversationStore';
 import { useWebSocket } from '@/lib/hooks/useWebSocket';
-import type { Transport } from '@/lib/ws/protocol';
+import { ApiError } from '@/lib/api';
+import { newId, type Transport } from '@/lib/ws/protocol';
+import type { Message } from '@/types/conversation';
 import { STRINGS } from '@/lib/strings';
 import { cn } from '@/lib/utils';
 import Spinner from '@/shared/components/Spinner';
 import MessageBubble from './MessageBubble.tsx';
 import TypingIndicator from './TypingIndicator.tsx';
 import MessageInput from './MessageInput.tsx';
+import type { ChatUploadItem } from './MessageInput.tsx';
 import SentimentPulse from './SentimentPulse.tsx';
 import VoiceControl from './VoiceControl.tsx';
+import TicketCardView from './TicketCard.tsx';
 
 interface ChatWindowProps {
   onClose: () => void;
@@ -87,6 +91,9 @@ function ChatSession({ transport, onTransportChange, onClose, onReset }: ChatSes
   const {
     connect,
     sendMessage,
+    uploadTicketFile,
+    listTicketFiles,
+    deleteTicketFile,
     closeConversation,
     startRecording,
     stopRecording,
@@ -99,12 +106,206 @@ function ChatSession({ transport, onTransportChange, onClose, onReset }: ChatSes
     voiceError,
     audioNeedsGesture,
   } = useWebSocket(transport);
+  const [uploadItems, setUploadItems] = useState<ChatUploadItem[]>([]);
+  const [isUploading, setIsUploading] = useState(false);
+  const uploadBatchActive = useRef(false);
+  const uploadedCountRef = useRef(0);
+  const uploadedIdsRef = useRef(new Set<string>());
+  const uploadFilesRef = useRef(new Map<string, File>());
+  const loadedConversationRef = useRef<string | null>(null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
 
   const isClosed = status !== 'IDLE' && status !== 'ACTIVE';
   const isReady = connection === 'open' && status === 'ACTIVE';
+  const latestTicketMessage = [...messages]
+    .reverse()
+    .find((message): message is Message & { ticketCard: NonNullable<Message['ticketCard']> } =>
+      message.role === 'assistant' && message.ticketCard != null,
+    );
+
+  useEffect(() => {
+    const conversationId = latestTicketMessage?.conversationId;
+    if (!conversationId || loadedConversationRef.current === conversationId) return;
+    loadedConversationRef.current = conversationId;
+    void listTicketFiles()
+      .then((documents) => {
+        uploadedCountRef.current = documents.length;
+        uploadedIdsRef.current = new Set(documents.map((document) => document.id));
+        setUploadItems(
+          documents.map((document) => ({
+            id: document.id,
+            attachmentId: document.id,
+            name: document.name,
+            sizeBytes: document.sizeBytes,
+            status: 'uploaded',
+            message: 'Joint',
+          })),
+        );
+      })
+      .catch(() => {
+        loadedConversationRef.current = null;
+      });
+  }, [latestTicketMessage?.conversationId, listTicketFiles]);
+
+  const uploadFile = useCallback(async (id: string, file: File) => {
+    setUploadItems((current) =>
+      current.map((item) =>
+        item.id === id ? { ...item, status: 'uploading', message: 'Envoi…' } : item,
+      ),
+    );
+    try {
+      const document = await uploadTicketFile(file);
+      const alreadyListed = uploadedIdsRef.current.has(document.id);
+      uploadedIdsRef.current.add(document.id);
+      if (!alreadyListed) uploadedCountRef.current += 1;
+      setUploadItems((current) => {
+        const duplicateChip = current.some(
+          (item) => item.id !== id && item.attachmentId === document.id,
+        );
+        if (duplicateChip) return current.filter((item) => item.id !== id);
+        return current.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                status: 'uploaded',
+                attachmentId: document.id,
+                message: 'Joint',
+              }
+            : item,
+        );
+      });
+      uploadFilesRef.current.delete(id);
+      try {
+        const documents = await listTicketFiles();
+        uploadedCountRef.current = documents.length;
+        uploadedIdsRef.current = new Set(documents.map((listed) => listed.id));
+      } catch {
+        setUploadItems((current) =>
+          current.map((item) =>
+            item.id === id
+            ? { ...item, message: 'Joint · vérification du nombre impossible.' }
+            : item,
+          ),
+        );
+      }
+    } catch (error) {
+      setUploadItems((current) =>
+        current.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                status: 'error',
+                retryable:
+                  !(error instanceof ApiError) ||
+                  error.status === 0 ||
+                  error.status === 429 ||
+                  error.status >= 500,
+                message: error instanceof Error ? error.message : 'Envoi impossible.',
+              }
+            : item,
+        ),
+      );
+    }
+  }, [listTicketFiles, uploadTicketFile]);
+
+  const handleUploadFiles = useCallback((files: File[]) => {
+    if (uploadBatchActive.current || files.length === 0) return;
+    uploadBatchActive.current = true;
+    setIsUploading(true);
+
+    const remaining = Math.max(0, 5 - uploadedCountRef.current);
+    const accepted = files.slice(0, remaining);
+    const rejected = files.slice(remaining);
+    const queued = accepted.map((file) => ({ id: newId(), file }));
+    const newItems: ChatUploadItem[] = [
+      ...queued.map(({ id, file }) => ({
+        id,
+        name: file.name,
+        sizeBytes: file.size,
+        status: 'uploading' as const,
+      })),
+      ...rejected.map((file) => ({
+        id: newId(),
+        name: file.name,
+        sizeBytes: file.size,
+        status: 'error' as const,
+        message: 'Maximum de cinq fichiers par réclamation.',
+      })),
+    ];
+    setUploadItems((current) => [...current, ...newItems]);
+    for (const { id, file } of queued) uploadFilesRef.current.set(id, file);
+
+    void (async () => {
+      try {
+        for (const { id, file } of queued) {
+          const extension = file.name.split('.').pop()?.toLowerCase();
+          if (!['pdf', 'jpg', 'jpeg', 'png', 'webp'].includes(extension ?? '')) {
+            setUploadItems((current) =>
+              current.map((item) =>
+                item.id === id
+                  ? { ...item, status: 'error', retryable: false, message: 'Format non pris en charge.' }
+                  : item,
+              ),
+            );
+            continue;
+          }
+          if (file.size > 5_000_000) {
+            setUploadItems((current) =>
+              current.map((item) =>
+                item.id === id
+                  ? { ...item, status: 'error', retryable: false, message: 'Le fichier dépasse 5 Mo.' }
+                  : item,
+              ),
+            );
+            continue;
+          }
+
+          await uploadFile(id, file);
+        }
+      } finally {
+        uploadBatchActive.current = false;
+        setIsUploading(false);
+      }
+    })();
+  }, [uploadFile]);
+
+  const handleRetryUpload = useCallback((item: ChatUploadItem) => {
+    if (uploadBatchActive.current) return;
+    const file = uploadFilesRef.current.get(item.id);
+    if (!file) return;
+    uploadBatchActive.current = true;
+    setIsUploading(true);
+    void uploadFile(item.id, file).finally(() => {
+      uploadBatchActive.current = false;
+      setIsUploading(false);
+    });
+  }, [uploadFile]);
+
+  const handleRemoveUpload = useCallback(async (item: ChatUploadItem) => {
+    try {
+      if (item.attachmentId) await deleteTicketFile(item.attachmentId);
+      if (item.attachmentId) {
+        uploadedCountRef.current = Math.max(0, uploadedCountRef.current - 1);
+        uploadedIdsRef.current.delete(item.attachmentId);
+      }
+      uploadFilesRef.current.delete(item.id);
+      setUploadItems((current) => current.filter((candidate) => candidate.id !== item.id));
+    } catch (error) {
+      setUploadItems((current) =>
+        current.map((candidate) =>
+          candidate.id === item.id
+            ? {
+                ...candidate,
+                status: 'error',
+                message: error instanceof Error ? error.message : 'Suppression impossible.',
+              }
+            : candidate,
+        ),
+      );
+    }
+  }, [deleteTicketFile]);
 
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
@@ -227,6 +428,16 @@ function ChatSession({ transport, onTransportChange, onClose, onReset }: ChatSes
           <MessageBubble key={msg.id} message={msg} isLast={idx === messages.length - 1} />
         ))}
 
+        {latestTicketMessage?.ticketCard && (
+          <TicketCardView
+            card={latestTicketMessage.ticketCard}
+            language={latestTicketMessage.language === 'tn' || latestTicketMessage.language === 'ar-TN' ? 'tn' : 'fr'}
+            {...(transport === 'chat' ? { onSendMessage: sendMessage } : {})}
+            disabled={!isReady || isAgentTyping}
+            compact={transport === 'voice'}
+          />
+        )}
+
         {isAgentTyping && <TypingIndicator />}
 
         {audioNeedsGesture && (
@@ -259,7 +470,19 @@ function ChatSession({ transport, onTransportChange, onClose, onReset }: ChatSes
       {/* Footer */}
       {!isClosed && transport === 'chat' && (
         <div className="relative border-t border-white/50 bg-white/30 backdrop-blur-md px-3 py-3 flex-shrink-0">
-          <MessageInput onSend={sendMessage} disabled={!isReady} busy={isAgentTyping} />
+          <MessageInput
+            onSend={sendMessage}
+            disabled={!isReady}
+            busy={isAgentTyping || isUploading}
+            {...(latestTicketMessage?.ticketCard
+              ? {
+                  onUploadFiles: handleUploadFiles,
+                  onRemoveUpload: (item: ChatUploadItem) => void handleRemoveUpload(item),
+                  onRetryUpload: handleRetryUpload,
+                  uploadItems,
+                }
+              : {})}
+          />
         </div>
       )}
 

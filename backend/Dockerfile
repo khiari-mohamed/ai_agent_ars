@@ -39,7 +39,7 @@ ENV PATH="/opt/venv/bin:$PATH" \
     LD_LIBRARY_PATH=/opt/venv/lib/python3.12/site-packages/nvidia/cublas/lib:/opt/venv/lib/python3.12/site-packages/nvidia/cudnn/lib
 
 # Model cache: mount a volume on /models so BGE-M3 (~2.2 GB) is downloaded once.
-RUN mkdir -p /models/hf && chown -R appuser:appuser /models
+RUN mkdir -p /models/hf /app/var/uploads && chown -R appuser:appuser /models /app/var
 
 COPY --chown=appuser:appuser . .
 

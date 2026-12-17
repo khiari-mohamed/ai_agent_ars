@@ -18,8 +18,13 @@ from app.core.config import settings
 from app.core.exceptions import LLMError
 from app.core.logging import get_logger
 from app.core.metrics import conversations_active, conversations_escalated, conversations_resolved
-from app.integrations.crm.client import get_crm_client
-from app.services.agent_tools import TOOL_DEFINITIONS, ToolContext, execute_tool
+from app.services.agent_tools import (
+    TOOL_DEFINITIONS,
+    ToolContext,
+    execute_tool,
+    mark_ticket_confirmation,
+    missing_fields,
+)
 from app.services.darija_script import (
     DEFAULT_SCRIPT,
     DarijaScript,
@@ -31,12 +36,23 @@ from app.services.darija_script import (
     violates,
 )
 from app.services.llm_service import get_llm_service, tool_results_message
-from app.services.prompts import CLOSED, GOODBYE, GREETING, SYSTEM_PROMPT, TECHNICAL, TRANSFER
+from app.services.prompts import (
+    CLOSED,
+    GOODBYE,
+    GREETING,
+    PHONE_CALLBACK,
+    PHONE_TECHNICAL_CALLBACK,
+    SYSTEM_PROMPT,
+    TECHNICAL,
+    TRANSFER,
+)
 from app.services.pronunciation_lexicon import normalize_tts_pronunciation
 from app.services.rag_service import RAGService
 from app.services.reply import Language, Reply, parse_reply
 from app.services.sentiment_service import analyze_sentiment
 from app.services.summarizer import generate_summary_and_email
+from app.services.ticket_card import build_ticket_card
+from app.services.ticket_intake import get_ticket_intake
 from app.services.tunisian_normalizer import normalize_tunisian_text, should_normalize
 from app.services.utterance_filter import (
     UtteranceKind,
@@ -66,6 +82,13 @@ def _spawn(coro: Any) -> None:
     task.add_done_callback(_background.discard)
 
 
+def _missing_label(session: dict[str, Any]) -> str:
+    draft = session.get("ticket_draft")
+    if not draft:
+        return "sans_objet"
+    return ",".join(missing_fields(draft)) or "aucun"
+
+
 class Orchestrator:
     """Stateless per call: all state is in Redis. Hybrid design: deterministic code
     handles greeting, escalation rules, retrieval and ticket gating; the LLM handles
@@ -77,13 +100,15 @@ class Orchestrator:
         conversation_id: str,
         ip_address: str = "0.0.0.0",
         channel: str = "CHAT_WEB",
+        caller_phone: str | None = None,
     ) -> None:
         self.session_id = session_id
         self.conversation_id = conversation_id
         self.ip = ip_address
         self.channel = channel
+        self.caller_phone = caller_phone
         self._llm = get_llm_service()
-        self._crm = get_crm_client()
+        self._intake = get_ticket_intake()
         self._rag = RAGService()
 
     # ── Session ──────────────────────────────────────────────────────────────
@@ -97,7 +122,9 @@ class Orchestrator:
                 "language": None,
                 "user_turns": 0,
                 "ticket_draft": None,
+                "ticket_confirm": None,
                 "ticket_id": None,
+                "ticket_summary": None,
                 "sentiment_score": 0.0,
                 "sentiment_label": "NEUTRE",
                 "neg_streak": 0,
@@ -195,6 +222,7 @@ class Orchestrator:
 
         text = " ".join(user_text.replace("\x00", " ").split())[: settings.CONVERSATION_MAX_INPUT_CHARS]
         session["user_turns"] += 1
+        mark_ticket_confirmation(session, text)
         session["state"] = ConvState.ACTIVE.value
         self._count_active(session)
         if language_hint in ("fr", "tn"):
@@ -222,7 +250,13 @@ class Orchestrator:
 
         system = self._system_prompt(session, kind, context, retrieval_ok, darija_script)
         messages = [*self._history(session), {"role": "user", "content": text}]
-        ctx = ToolContext(session=session, conversation_id=self.conversation_id, rag=self._rag, crm=self._crm)
+        ctx = ToolContext(
+            session=session,
+            conversation_id=self.conversation_id,
+            rag=self._rag,
+            intake=self._intake,
+            caller_phone=self.caller_phone,
+        )
 
         try:
             raw, tool_names = await self._run_llm(messages, system, ctx)
@@ -264,6 +298,10 @@ class Orchestrator:
                 session, reply, "NEGATIVE_SENTIMENT", sentiment, tool_names, append_transfer=True
             )
 
+        ticket_display_reply = self._ticket_display_reply(reply, session)
+        if ticket_display_reply.display_text != reply.display_text:
+            session["messages"][-1]["content"] = self._serialize_reply(ticket_display_reply)
+            session["transcript"][-1]["content"] = ticket_display_reply.display_text
         await self._save(session)
         return self._result(reply, session, sentiment=sentiment, tool_calls=tool_names)
 
@@ -326,8 +364,10 @@ class Orchestrator:
             prompt_rule(darija_script),
             f"ÉTAT: langue_courante={session['language'] or 'inconnue'}; "
             f"tour={session['user_turns']}; "
-            f"ticket_en_attente_de_confirmation={'oui' if session['ticket_draft'] else 'non'}; "
-            f"ticket_deja_cree={'oui' if session['ticket_id'] else 'non'}",
+            f"ticket_en_cours={'oui' if session.get('ticket_draft') else 'non'}; "
+            f"champs_manquants={_missing_label(session)}; "
+            f"ticket_deja_cree={'oui' if session['ticket_id'] else 'non'}; "
+            f"canal={session.get('channel', 'CHAT_WEB')}",
         ]
         if kind is UtteranceKind.UNCLEAR:
             parts.append(
@@ -449,6 +489,30 @@ class Orchestrator:
         return reply
 
     @staticmethod
+    def _ticket_display_reply(reply: Reply, session: dict[str, Any]) -> Reply:
+        if session.get("state") != ConvState.ACTIVE.value:
+            return reply
+        reference = session.get("ticket_id")
+        if reference:
+            if reply.language == "fr":
+                display_text = f"Votre réclamation est enregistrée. Référence {reference}."
+            elif session.get("darija_script") == "arabic":
+                display_text = f"تسجّلت الشكاية. رقمها {reference}."
+            else:
+                display_text = f"El réclamation tsajlet. Référence {reference}."
+            return replace(reply, display_text=display_text)
+
+        if session.get("ticket_confirm"):
+            if reply.language == "fr":
+                display_text = "Merci de vérifier la fiche ci-dessous et de confirmer."
+            elif session.get("darija_script") == "arabic":
+                display_text = "من فضلك، تثبّت في الملخّص اللي لتحت وأكّدلي."
+            else:
+                display_text = "Thabet fil fiche eli ta7t w 9olli ey wala le."
+            return replace(reply, display_text=display_text)
+        return reply
+
+    @staticmethod
     def _serialize_reply(reply: Reply) -> str:
         return json.dumps(
             {
@@ -480,8 +544,15 @@ class Orchestrator:
             session.get("darija_script") or DEFAULT_SCRIPT
         )
         language = reply.language
+        is_phone = self.channel == "VOIP"
+        if is_phone:
+            if reason in ("USER_REQUESTED", "AGENT_REQUESTED", "MAX_TURNS_REACHED"):
+                reply = PHONE_CALLBACK[language]
+            elif reason == "LLM_UNAVAILABLE":
+                reply = PHONE_TECHNICAL_CALLBACK[language]
         if append_transfer:
-            transfer = self._display_for_script(TRANSFER[language], darija_script)
+            transfer_reply = PHONE_CALLBACK[language] if is_phone else TRANSFER[language]
+            transfer = self._display_for_script(transfer_reply, darija_script)
             reply = Reply(
                 language,
                 f"{reply.display_text}\n{transfer.display_text}",
@@ -503,10 +574,32 @@ class Orchestrator:
 
     async def _post_process(self, snapshot: dict[str, Any], outcome: str) -> None:
         """Background: summary + email draft + DB close. Never blocks a reply."""
+        await self._flush_ticket_draft(snapshot)
         try:
             await generate_summary_and_email(self.conversation_id, snapshot, outcome)
         except Exception as exc:
             logger.error("post_process_failed", error=str(exc), conversation_id=self.conversation_id)
+
+    async def _flush_ticket_draft(self, snapshot: dict[str, Any]) -> None:
+        draft = snapshot.get("ticket_draft")
+        if not draft or snapshot.get("ticket_id"):
+            return
+        try:
+            draft_to_save = dict(draft)
+            if self.caller_phone and not draft_to_save.get("telephone"):
+                draft_to_save["telephone"] = self.caller_phone
+            await self._intake.save(
+                self.conversation_id,
+                draft_to_save,
+                channel=snapshot.get("channel", "CHAT_WEB"),
+                language=snapshot.get("language") or "fr",
+            )
+        except Exception as exc:
+            logger.error(
+                "ticket_draft_flush_failed",
+                conversation_id=self.conversation_id,
+                error=type(exc).__name__,
+            )
 
     # ── Result ───────────────────────────────────────────────────────────────
     @staticmethod
@@ -527,8 +620,9 @@ class Orchestrator:
             display_text=reply.display_text,
             language=reply.language,
         )
+        display_reply = Orchestrator._ticket_display_reply(reply, session)
         return {
-            "text": reply.display_text,
+            "text": display_reply.display_text,
             "tts_text": tts_text,
             "language": reply.language,
             "state": session["state"],
@@ -538,5 +632,6 @@ class Orchestrator:
             "should_escalate": should_escalate,
             "escalation_reason": escalation_reason,
             "ticket_id": session["ticket_id"],
+            "ticket_card": build_ticket_card(session),
             "degraded": reply.degraded,
         }

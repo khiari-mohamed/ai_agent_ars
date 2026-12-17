@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     def _parse_origins(cls, value: object) -> list[str]:
         if value is None:
             return list(_DEFAULT_ORIGINS)
-        if isinstance(value, (list, tuple, set)):
+        if isinstance(value, list | tuple | set):
             items = [str(item).strip() for item in value]
         elif isinstance(value, str):
             raw = value.strip()
@@ -70,6 +70,9 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
     REDIS_SESSION_TTL_SECONDS: int = 1800
     REDIS_CACHE_TTL_SECONDS: int = 300
+    UPLOAD_DIR: str = "var/uploads"
+    UPLOAD_MAX_BYTES: int = Field(default=5_000_000, ge=100_000, le=25_000_000)
+    UPLOAD_MAX_FILES_PER_CONVERSATION: int = Field(default=5, ge=1, le=20)
 
     # ── JWT ──────────────────────────────────────────────────────────────────
     JWT_SECRET_KEY: str
@@ -132,6 +135,13 @@ class Settings(BaseSettings):
     VOICE_IDLE_TIMEOUT_SECONDS: int = Field(default=120, ge=10, le=900)
     VOICE_MAX_TURNS_PER_MINUTE: int = Field(default=12, ge=1, le=120)
     VOICE_TTS_CONCURRENCY: int = Field(default=3, ge=1, le=8)
+
+    # ── Local telephony ──────────────────────────────────────────────────────
+    TELEPHONY_ENABLED: bool = False
+    TELEPHONY_HOST: str = "127.0.0.1"
+    TELEPHONY_PORT: int = Field(default=9092, ge=1, le=65535)
+    TELEPHONY_MAX_CALLS: int = Field(default=1, ge=1, le=30)
+    TELEPHONY_META_KEY: str = ""
 
     # ── STT (faster-whisper, fine-tuned whisper-small converted to CTranslate2) ──
     WHISPER_MODEL_PATH: str = "/models/whisper-ars-ct2"

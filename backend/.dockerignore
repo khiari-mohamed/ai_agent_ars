@@ -12,5 +12,7 @@ __pycache__/
 htmlcov/
 tests/
 /models/
+/var/
+**/var/
 /ARS_FINAL/
 /data/04_rag_knowledge_base_v3.jsonl

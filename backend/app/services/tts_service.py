@@ -15,7 +15,7 @@ import re
 import time
 from collections.abc import AsyncIterator
 from functools import lru_cache
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 import redis.asyncio as aioredis
@@ -40,6 +40,9 @@ MEDIA_TYPES = {
     "pcm_24000": "audio/L16;rate=24000",
     "ulaw_8000": "audio/basic",
 }
+TTSOutputFormat = Literal[
+    "mp3_44100_128", "pcm_16000", "pcm_22050", "pcm_24000", "ulaw_8000"
+]
 
 
 def split_for_tts(text: str, *, pack_chars: int = 0) -> list[str]:
@@ -157,13 +160,14 @@ class TTSService:
         self,
         text: str,
         *,
+        output_format: TTSOutputFormat | None = None,
         previous_text: str | None = None,
         next_text: str | None = None,
     ) -> str:
         material = json.dumps(
             [
                 settings.ELEVENLABS_VOICE_ID,
-                settings.ELEVENLABS_OUTPUT_FORMAT,
+                output_format or settings.ELEVENLABS_OUTPUT_FORMAT,
                 self._payload(
                     text, previous_text=previous_text, next_text=next_text
                 ),
@@ -198,6 +202,7 @@ class TTSService:
         text: str,
         *,
         cache: bool = False,
+        output_format: TTSOutputFormat | None = None,
         previous_text: str | None = None,
         next_text: str | None = None,
     ) -> bytes:
@@ -207,7 +212,10 @@ class TTSService:
 
         key = (
             self._cache_key(
-                text, previous_text=previous_text, next_text=next_text
+                text,
+                output_format=output_format,
+                previous_text=previous_text,
+                next_text=next_text,
             )
             if cache
             else ""
@@ -223,7 +231,10 @@ class TTSService:
                 return bytes(hit)
 
         audio = await self._request(
-            text, previous_text=previous_text, next_text=next_text
+            text,
+            output_format=output_format,
+            previous_text=previous_text,
+            next_text=next_text,
         )
 
         if cache:
@@ -237,12 +248,13 @@ class TTSService:
         self,
         text: str,
         *,
+        output_format: TTSOutputFormat | None = None,
         previous_text: str | None = None,
         next_text: str | None = None,
     ) -> bytes:
         started = time.perf_counter()
         url = f"/v1/text-to-speech/{settings.ELEVENLABS_VOICE_ID}"
-        params = {"output_format": settings.ELEVENLABS_OUTPUT_FORMAT}
+        params = {"output_format": output_format or settings.ELEVENLABS_OUTPUT_FORMAT}
         last_error: Exception | None = None
         try:
             for attempt in range(3):

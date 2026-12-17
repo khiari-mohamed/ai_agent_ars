@@ -88,7 +88,7 @@ function MessageBubble({ message, isLast }: MessageBubbleProps) {
           </button>
         )}
 
-        {message.ticketId && (
+        {message.ticketId && message.ticketCard?.status !== 'created' && (
           <span className="mt-1 rounded-full border border-sage-200 bg-sage-50 px-2 py-0.5 text-[10px] font-medium text-sage-700">
             Ticket créé · {message.ticketId}
           </span>

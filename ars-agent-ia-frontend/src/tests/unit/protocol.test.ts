@@ -22,8 +22,16 @@ describe('parseServerEvent', () => {
     expect(parseServerEvent(frame('session', { conversationId: 'c1', inputFormats: ['webm', 3], outputFormat: 'mp3' }))).toEqual({
       type: 'session',
       conversationId: 'c1',
+      uploadToken: null,
       inputFormats: ['webm'],
       outputFormat: 'mp3',
+    });
+  });
+
+  it('keeps the chat upload token from the session event', () => {
+    expect(parseServerEvent(frame('session', { conversationId: 'c1', uploadToken: 'opaque-token' }))).toMatchObject({
+      type: 'session',
+      uploadToken: 'opaque-token',
     });
   });
 
@@ -46,6 +54,38 @@ describe('parseServerEvent', () => {
       type: 'message',
       message: { id: 'm1', ttsText: 'Salut', language: 'tn', ticketId: null, tokensUsed: null, toolName: null },
     });
+  });
+
+  it('parses a structured ticket card', () => {
+    const ticketCard = {
+      status: 'confirming',
+      reference: null,
+      progress: { filled: 1, total: 6 },
+      fields: [
+        { key: 'societe', value: 'Demo ARS', filled: true },
+        { key: 'adherent_nom', value: null, filled: false },
+        { key: 'cin', value: null, filled: false },
+        { key: 'matricule', value: null, filled: false },
+        { key: 'numero_bs', value: null, filled: false },
+        { key: 'objet', value: null, filled: false },
+      ],
+    };
+    const event = parseServerEvent(
+      frame('message', { id: 'm1', conversationId: 'c1', role: 'assistant', content: 'Vérifiez la fiche.', ticketCard }),
+    );
+    expect(event).toMatchObject({ type: 'message', message: { ticketCard } });
+  });
+
+  it('ignores a malformed ticket card without dropping its message', () => {
+    const event = parseServerEvent(
+      frame('message', {
+        id: 'm1',
+        conversationId: 'c1',
+        content: 'Vérifiez la fiche.',
+        ticketCard: { status: 'unknown', fields: [] },
+      }),
+    );
+    expect(event).toMatchObject({ type: 'message', message: { content: 'Vérifiez la fiche.', ticketCard: null } });
   });
 
   it('rejects a message without id', () => {

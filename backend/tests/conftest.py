@@ -34,6 +34,7 @@ from app.models.db.app_setting import AppSetting  # noqa: E402, F401
 from app.models.db.conversation import Conversation, Message  # noqa: E402, F401
 from app.models.db.knowledge_doc import KnowledgeChunk, KnowledgeDoc  # noqa: E402, F401
 from app.models.db.ticket import Ticket  # noqa: E402, F401
+from app.models.db.ticket_attachment import TicketAttachment  # noqa: E402, F401
 from app.models.db.user import User  # noqa: E402, F401
 
 

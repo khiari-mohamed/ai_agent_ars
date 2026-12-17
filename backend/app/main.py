@@ -39,6 +39,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     from app.services.llm_service import get_llm_service
     from app.services.stt_service import get_stt_service
     from app.services.tts_service import get_tts_service
+    from app.telephony.service import start_telephony, stop_telephony
 
     # Schema is owned by Alembic. Fail fast if the DB is unreachable or unmigrated.
     async with engine.connect() as conn:
@@ -65,15 +66,21 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     if settings.STT_PRELOAD:
         await stt_service.load()
 
-    yield
-
-    embedder.close()
-    stt_service.close()
-    await get_llm_service().close()
-    await get_tts_service().close()
-    await close_redis()
-    await engine.dispose()
-    logger.info("app_shutdown")
+    app.state.telephony = None
+    try:
+        app.state.telephony = await start_telephony()
+        yield
+    finally:
+        try:
+            await stop_telephony(getattr(app.state, "telephony", None))
+        finally:
+            embedder.close()
+            stt_service.close()
+            await get_llm_service().close()
+            await get_tts_service().close()
+            await close_redis()
+            await engine.dispose()
+            logger.info("app_shutdown")
 
 
 # ── App ───────────────────────────────────────────────────────────────────────
@@ -93,7 +100,7 @@ app.add_middleware(
     allow_origins=settings.ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Upload-Token"],
     expose_headers=["X-Request-ID"],
     max_age=600,
 )
@@ -171,9 +178,11 @@ from app.routers.admin_users import router as admin_users_router
 from app.routers.admin_knowledge import router as admin_knowledge_router
 from app.routers.admin_audit import router as admin_audit_router
 from app.routers.admin_settings import router as admin_settings_router
+from app.routers import admin_attachments, attachments
 from app.routers.metrics_endpoint import router as metrics_router
 from app.routers.stt import router as stt_router
 from app.routers.tts import router as tts_router
+from app.telephony.meta import router as telephony_meta_router
 from app.routers.voice import router as voice_router
 
 app.include_router(health_router)
@@ -181,6 +190,7 @@ app.include_router(metrics_router)
 app.include_router(stt_router, prefix="/api")
 app.include_router(tts_router, prefix="/api")
 app.include_router(voice_router)
+app.include_router(telephony_meta_router)
 app.include_router(chat_router)
 app.include_router(admin_auth_router, prefix="/api")
 app.include_router(admin_conv_router, prefix="/api")
@@ -190,5 +200,7 @@ app.include_router(admin_users_router, prefix="/api")
 app.include_router(admin_knowledge_router, prefix="/api")
 app.include_router(admin_audit_router, prefix="/api")
 app.include_router(admin_settings_router, prefix="/api")
+app.include_router(attachments.router, prefix="/api")
+app.include_router(admin_attachments.router, prefix="/api")
 
 logger.info("app_ready", routes=len(app.routes))

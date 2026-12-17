@@ -1,0 +1,35 @@
+services:
+  audiosocket:
+    build:
+      context: ..
+      dockerfile: telephony-local/Dockerfile
+    environment:
+      TELEPHONY_HOST: 0.0.0.0
+      TELEPHONY_PORT: "9092"
+      TELEPHONY_MAX_CALLS: "1"
+      TELEPHONY_MODE: echo
+    networks:
+      - phone-test
+
+  asterisk:
+    image: andrius/asterisk:23.5.0_debian-forky-fc8d313
+    depends_on:
+      - audiosocket
+    environment:
+      TELEPHONY_AUDIO_HOST: ${TELEPHONY_AUDIO_HOST:-audiosocket}
+      TELEPHONY_META_ENABLED: ${TELEPHONY_META_ENABLED:-false}
+      TELEPHONY_META_KEY: ${TELEPHONY_META_KEY:-}
+      TELEPHONY_META_URL: ${TELEPHONY_META_URL:-http://host.docker.internal:8000/api/telephony/call-meta}
+    ports:
+      - "127.0.0.1:5060:5060/udp"
+      - "127.0.0.1:10000-10199:10000-10199/udp"
+    volumes:
+      - ./config/pjsip.conf:/etc/asterisk/pjsip.conf:ro
+      - ./config/extensions.conf:/etc/asterisk/extensions.conf:ro
+      - ./config/rtp.conf:/etc/asterisk/rtp.conf:ro
+    networks:
+      - phone-test
+
+networks:
+  phone-test:
+    driver: bridge

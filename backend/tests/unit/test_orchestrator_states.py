@@ -40,6 +40,7 @@ def build(monkeypatch: pytest.MonkeyPatch, memory_sessions):
         context: str = "",
         script: str = "arabizi",
         normalizer_enabled: bool = False,
+        channel: str = "CHAT_WEB",
     ) -> tuple[Orchestrator, FakeLLM]:
         async def configured_settings() -> DarijaSettings:
             return DarijaSettings(script=script, normalizer_enabled=normalizer_enabled)  # type: ignore[arg-type]
@@ -48,7 +49,11 @@ def build(monkeypatch: pytest.MonkeyPatch, memory_sessions):
             "app.services.orchestrator.get_configured_darija_settings",
             configured_settings,
         )
-        orch = Orchestrator(session_id="s1", conversation_id="00000000-0000-0000-0000-000000000001")
+        orch = Orchestrator(
+            session_id="s1",
+            conversation_id="00000000-0000-0000-0000-000000000001",
+            channel=channel,
+        )
         llm = FakeLLM(*replies)
         orch._llm = llm  # type: ignore[assignment]
         orch._rag = SimpleNamespace(build_context_for_llm=AsyncMock(return_value=context))  # type: ignore[assignment]
@@ -116,6 +121,16 @@ async def test_human_request_escalates_without_llm(build) -> None:
     assert llm.calls == []
 
 
+async def test_phone_human_request_promises_callback_not_transfer(build) -> None:
+    orch, _ = build(channel="VOIP")
+
+    result = await orch.process("je veux parler à un conseiller")
+
+    assert result["should_escalate"]
+    assert result["text"] == "Un conseiller de l'ARS vous rappellera."
+    assert "rappellera" in result["tts_text"]
+
+
 async def test_bare_word_agent_does_not_escalate(build) -> None:
     orch, _ = build(FR_REPLY)
     result = await orch.process("personne ne m'a répondu pour mon remboursement")
@@ -126,6 +141,17 @@ async def test_llm_outage_escalates_with_technical_message(build) -> None:
     orch, _ = build(LLMError())
     result = await orch.process("Où en est ma réclamation ?")
     assert result["should_escalate"] and result["escalation_reason"] == "LLM_UNAVAILABLE"
+
+
+async def test_phone_llm_outage_uses_callback_language(build) -> None:
+    orch, _ = build(LLMError(), channel="VOIP")
+
+    result = await orch.process("Où en est ma réclamation ?")
+
+    assert result["should_escalate"]
+    assert result["text"] == (
+        "Je rencontre un problème technique. Un conseiller de l'ARS vous rappellera."
+    )
 
 
 async def test_contract_violation_is_flagged_not_fatal(build) -> None:

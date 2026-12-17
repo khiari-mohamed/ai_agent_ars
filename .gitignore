@@ -75,6 +75,7 @@ uploads/
 **/uploads/
 media/
 **/media/
+backend/var/
 /backend/models/
 backend/cloning_set/
 backend/tts_out/

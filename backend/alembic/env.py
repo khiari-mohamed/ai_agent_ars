@@ -17,6 +17,7 @@ from app.models.db.base import Base
 from app.models.db.conversation import Conversation, Message  # noqa: F401
 from app.models.db.knowledge_doc import KnowledgeChunk, KnowledgeDoc  # noqa: F401
 from app.models.db.ticket import Ticket  # noqa: F401
+from app.models.db.ticket_attachment import TicketAttachment  # noqa: F401
 from app.models.db.user import User  # noqa: F401
 
 config = context.config

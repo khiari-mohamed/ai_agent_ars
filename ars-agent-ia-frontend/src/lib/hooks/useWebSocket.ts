@@ -17,6 +17,8 @@ import {
 } from '@/lib/ws/protocol';
 import { VoicePlayer } from '@/lib/audio/player';
 import { UtteranceRecorder, recorderErrorMessage, type RecordingResult } from '@/lib/audio/recorder';
+import { api } from '@/lib/api';
+import type { TicketDocument } from '@/types/ticket';
 
 const WS_ORIGIN: string | undefined = import.meta.env.VITE_WS_URL;
 const MAX_CONNECT_ATTEMPTS = 5;
@@ -24,6 +26,24 @@ const MAX_BACKOFF_MS = 8_000;
 const REPLY_WATCHDOG_MS = 90_000;
 
 const ROLES: readonly MessageRole[] = ['user', 'assistant', 'system', 'tool'];
+
+interface ApiTicketDocument {
+  id: string;
+  name: string;
+  mime_type: string;
+  size_bytes: number;
+  created_at: string;
+}
+
+function mapTicketDocument(document: ApiTicketDocument): TicketDocument {
+  return {
+    id: document.id,
+    name: document.name,
+    mimeType: document.mime_type,
+    sizeBytes: document.size_bytes,
+    createdAt: document.created_at,
+  };
+}
 
 function toRole(value: string): MessageRole {
   return ROLES.find((r) => r === value) ?? 'assistant';
@@ -38,6 +58,7 @@ function toChatMessage(m: ServerMessage): Message {
     ttsText: m.ttsText,
     language: m.language,
     ticketId: m.ticketId,
+    ticketCard: m.ticketCard,
     timestamp: m.timestamp,
     tokensUsed: m.tokensUsed,
     toolName: m.toolName,
@@ -67,6 +88,7 @@ function clearTimer(ref: { current: number | null }): void {
 export function useWebSocket(transport: Transport = 'chat') {
   const wsRef = useRef<WebSocket | null>(null);
   const sessionReadyRef = useRef(false);
+  const uploadTokenRef = useRef<string | null>(null);
   const attemptRef = useRef(0);
   const retryTimerRef = useRef<number | null>(null);
   const startTimerRef = useRef<number | null>(null);
@@ -125,6 +147,7 @@ export function useWebSocket(transport: Transport = 'chat') {
     const ws = wsRef.current;
     wsRef.current = null;
     sessionReadyRef.current = false;
+    uploadTokenRef.current = null;
     if (!ws) return;
     ws.onopen = null;
     ws.onmessage = null;
@@ -144,6 +167,7 @@ export function useWebSocket(transport: Transport = 'chat') {
         case 'session':
           sessionReadyRef.current = true;
           attemptRef.current = 0;
+          uploadTokenRef.current = event.uploadToken;
           store.setConversationId(event.conversationId);
           store.setStatus('ACTIVE');
           break;
@@ -300,6 +324,52 @@ export function useWebSocket(transport: Transport = 'chat') {
     [addSystem, armWatchdog, transport],
   );
 
+  const uploadTicketFile = useCallback(
+    async (file: File): Promise<TicketDocument> => {
+      const store = useConversationStore.getState();
+      const uploadToken = uploadTokenRef.current;
+      if (transport !== 'chat' || !uploadToken || !store.conversationId || store.status !== 'ACTIVE') {
+        throw new Error('La session de téléversement n’est plus disponible.');
+      }
+
+      const formData = new FormData();
+      formData.append('file', file, file.name);
+      const document = await api.postForm<ApiTicketDocument>(
+        `/chat/${encodeURIComponent(store.conversationId)}/attachments`,
+        formData,
+        { 'X-Upload-Token': uploadToken },
+        { timeoutMs: 60_000 },
+      );
+      return mapTicketDocument(document);
+    },
+    [transport],
+  );
+
+  const listTicketFiles = useCallback(async (): Promise<TicketDocument[]> => {
+    const store = useConversationStore.getState();
+    const uploadToken = uploadTokenRef.current;
+    if (!uploadToken || !store.conversationId) return [];
+    const documents = await api.get<ApiTicketDocument[]>(
+      `/chat/${encodeURIComponent(store.conversationId)}/attachments`,
+      undefined,
+      { headers: { 'X-Upload-Token': uploadToken } },
+    );
+    return documents.map(mapTicketDocument);
+  }, []);
+
+  const deleteTicketFile = useCallback(async (attachmentId: string): Promise<void> => {
+    const store = useConversationStore.getState();
+    const uploadToken = uploadTokenRef.current;
+    if (!uploadToken || !store.conversationId) {
+      throw new Error('La session de téléversement n’est plus disponible.');
+    }
+    await api.delete(
+      `/chat/${encodeURIComponent(store.conversationId)}/attachments/${encodeURIComponent(attachmentId)}`,
+      undefined,
+      { headers: { 'X-Upload-Token': uploadToken } },
+    );
+  }, []);
+
   const closeConversation = useCallback(() => {
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(clientMessage.close());
@@ -414,6 +484,9 @@ export function useWebSocket(transport: Transport = 'chat') {
     disconnect,
     restart,
     sendMessage,
+    uploadTicketFile,
+    listTicketFiles,
+    deleteTicketFile,
     closeConversation,
     startRecording,
     stopRecording,

@@ -40,18 +40,17 @@ async def _write_audit(**event: Any) -> None:
 
 @dataclass(slots=True)
 class ConversationWebSocketSession:
-    websocket: WebSocket
+    websocket: WebSocket | None
     session_id: str
     conversation_id: str
     ip_address: str
 
     @classmethod
-    async def open(
-        cls, websocket: WebSocket, *, channel: str, action: str
-    ) -> ConversationWebSocketSession:
+    async def _start(
+        cls, *, channel: str, action: str, ip_address: str
+    ) -> tuple[str, str]:
         # Always generate the session id server-side to prevent session fixation.
         session_id = generate_session_id()
-        ip_address = client_ip(websocket)
         async with AsyncSessionLocal() as db:
             conv = await ConversationRepository(db).create(session_id=session_id, channel=channel)
             conversation_id = str(conv.id)
@@ -68,9 +67,31 @@ class ConversationWebSocketSession:
             conversation_id=conversation_id,
         )
         conversations_total.labels(channel=channel).inc()
+        return session_id, conversation_id
+
+    @classmethod
+    async def open(
+        cls, websocket: WebSocket, *, channel: str, action: str
+    ) -> ConversationWebSocketSession:
+        ip_address = client_ip(websocket)
+        session_id, conversation_id = await cls._start(
+            channel=channel, action=action, ip_address=ip_address
+        )
         return cls(websocket, session_id, conversation_id, ip_address)
 
+    @classmethod
+    async def open_detached(
+        cls, *, channel: str, action: str, ip_address: str = "unknown"
+    ) -> ConversationWebSocketSession:
+        """Create a conversation without an associated WebSocket."""
+        session_id, conversation_id = await cls._start(
+            channel=channel, action=action, ip_address=ip_address
+        )
+        return cls(None, session_id, conversation_id, ip_address)
+
     async def send(self, event_type: str, data: dict[str, Any]) -> None:
+        if self.websocket is None:
+            return
         with suppress(WebSocketDisconnect, RuntimeError, OSError):
             payload = orjson.dumps({"type": event_type, "data": data}).decode()
             await self.websocket.send_text(payload)
@@ -84,6 +105,7 @@ class ConversationWebSocketSession:
             "ttsText": result["tts_text"],
             "language": result["language"],
             "ticketId": result.get("ticket_id"),
+            "ticketCard": result.get("ticket_card"),
             "timestamp": datetime.now(UTC).isoformat(),
             "tokensUsed": None,
             "toolName": None,

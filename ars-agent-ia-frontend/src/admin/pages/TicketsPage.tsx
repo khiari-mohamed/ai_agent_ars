@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, Ticket } from 'lucide-react';
+import { Download, Search, Ticket } from 'lucide-react';
 import toast from 'react-hot-toast';
 import PageHeader from '../components/PageHeader';
 import Badge from '@/shared/components/Badge';
@@ -15,11 +15,12 @@ import {
   ticketCategoryLabel, formatRelative,
 } from '@/lib/utils';
 import type { AdminUser } from '@/types/admin';
-import type { TicketFilters, Ticket as TicketType } from '@/types/ticket';
+import type { TicketDocument, TicketFilters, Ticket as TicketType } from '@/types/ticket';
 
 const INIT_FILTERS: TicketFilters = { search: '', status: 'ALL', priority: 'ALL', category: 'ALL' };
 
 const STATUS_OPTIONS: ReadonlyArray<{ value: TicketType['status']; label: string }> = [
+  { value: 'BROUILLON', label: 'Brouillon' },
   { value: 'NOUVEAU', label: 'Nouveau' },
   { value: 'EN_COURS', label: 'En cours' },
   { value: 'EN_ATTENTE_VALIDATION', label: 'En attente' },
@@ -34,6 +35,10 @@ export default function TicketsPage() {
   const [filters, setFilters] = useState<TicketFilters>(INIT_FILTERS);
   const [searchInput, setSearchInput] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [downloadingDocumentId, setDownloadingDocumentId] = useState<string | null>(null);
+  const [attachmentTicket, setAttachmentTicket] = useState<TicketType | null>(null);
+  const [attachmentDocuments, setAttachmentDocuments] = useState<TicketDocument[]>([]);
+  const [attachmentLoading, setAttachmentLoading] = useState(false);
   const { page, limit, total, totalPages, setTotal, next, prev, goTo, reset } = usePagination(25);
   const tickets = useAsync<{ items: TicketType[]; total: number }>();
   const users = useAsync<AdminUser[]>();
@@ -84,6 +89,38 @@ export default function TicketsPage() {
     }
   };
 
+  const openAttachments = async (ticket: TicketType) => {
+    setAttachmentTicket(ticket);
+    setAttachmentLoading(true);
+    try {
+      setAttachmentDocuments(await adminApi.listTicketAttachments(ticket.id));
+    } catch (err) {
+      setAttachmentDocuments([]);
+      toast.error(err instanceof Error ? err.message : 'Liste des documents indisponible.');
+    } finally {
+      setAttachmentLoading(false);
+    }
+  };
+
+  const downloadDocument = async (documentId: string, name: string) => {
+    setDownloadingDocumentId(documentId);
+    try {
+      const blob = await adminApi.downloadTicketAttachment(documentId);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = name;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Téléchargement impossible.');
+    } finally {
+      setDownloadingDocumentId(null);
+    }
+  };
+
   const rows = tickets.data?.items ?? [];
   const people = users.data ?? [];
 
@@ -99,7 +136,7 @@ export default function TicketsPage() {
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             maxLength={100}
-            placeholder="Rechercher par sujet, assuré…"
+            placeholder="Rechercher par société, assuré, téléphone, matricule, bulletin…"
             className="input-base pl-9"
             aria-label="Rechercher un ticket"
           />
@@ -136,14 +173,14 @@ export default function TicketsPage() {
               <table className="w-full text-sm" aria-label="Tickets">
                 <thead>
                   <tr className="border-b border-surface-border">
-                    {['Référence', 'Assuré', 'Sujet', 'Catégorie', 'Priorité', 'Statut', 'Date', 'Modifier le statut', 'Assigné à'].map((h) => (
+                    {['Référence', 'Société', 'Adhérent', 'CIN', 'Téléphone', 'Matricule', 'N° bulletin', 'Objet', 'Pièces jointes', 'Catégorie', 'Priorité', 'Statut', 'Date', 'Modifier le statut', 'Assigné à'].map((h) => (
                       <th key={h} scope="col" className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-surface-border">
                   {rows.map((t) => {
-                    const ref = t.crmId ?? t.id.slice(0, 8);
+                    const ref = t.reference;
                     const busy = busyId === t.id;
                     return (
                       <tr key={t.id} className="hover:bg-surface-raised transition-colors">
@@ -152,12 +189,24 @@ export default function TicketsPage() {
                             ? <Link to={`/admin/conversations/${t.conversationId}`} className="underline-offset-2 hover:underline" title="Ouvrir la conversation">{ref}</Link>
                             : ref}
                         </td>
-                        <td className="px-4 py-3">
-                          <p className="font-medium text-slate-800 text-xs">{t.assureNomComplet}</p>
-                          <p className="text-2xs text-slate-400 font-mono">{t.assureCin}</p>
-                        </td>
+                        <td className="px-4 py-3 text-xs text-slate-700">{t.societe ?? '—'}</td>
+                        <td className="px-4 py-3 font-medium text-slate-800 text-xs">{t.assureNomComplet ?? '—'}</td>
+                        <td className="px-4 py-3 text-2xs text-slate-400 font-mono">{t.assureCin ?? '—'}</td>
+                        <td className="px-4 py-3 text-xs font-mono text-slate-600">{t.assureTelephone ?? '—'}</td>
+                        <td className="px-4 py-3 text-xs font-mono text-slate-600">{t.matricule ?? '—'}</td>
+                        <td className="px-4 py-3 text-xs font-mono text-slate-600">{t.numeroBs ?? '—'}</td>
                         <td className="px-4 py-3 max-w-[200px]">
-                          <p className="text-slate-700 text-xs truncate" title={t.subject}>{t.subject}</p>
+                          <p className="text-slate-700 text-xs truncate" title={t.subject ?? ''}>{t.subject ?? '—'}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <button
+                            type="button"
+                            onClick={() => void openAttachments(t)}
+                            className="text-xs text-navy-600 underline-offset-2 hover:underline"
+                            aria-label={`Voir les pièces jointes du ticket ${ref}`}
+                          >
+                            Voir
+                          </button>
                         </td>
                         <td className="px-4 py-3"><span className="text-xs text-slate-600">{ticketCategoryLabel(t.category)}</span></td>
                         <td className="px-4 py-3"><Badge className={ticketPriorityColor(t.priority)}>{t.priority}</Badge></td>
@@ -203,6 +252,59 @@ export default function TicketsPage() {
           <EmptyState icon={Ticket} title="Aucun ticket" description="Aucun ticket ne correspond à vos filtres." />
         )}
       </div>
+      {attachmentTicket && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" role="presentation">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Pièces jointes du ticket ${attachmentTicket.reference}`}
+            className="card w-full max-w-lg p-5"
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="font-semibold text-navy-700">
+                Pièces jointes · {attachmentTicket.reference}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setAttachmentTicket(null)}
+                className="text-sm text-slate-500 hover:text-slate-800"
+              >
+                Fermer
+              </button>
+            </div>
+            {attachmentLoading ? (
+              <Spinner size="md" />
+            ) : attachmentDocuments.length === 0 ? (
+              <p className="text-sm text-slate-500">Aucun document joint.</p>
+            ) : (
+              <ul className="space-y-2">
+                {attachmentDocuments.map((attachment) => (
+                  <li
+                    key={attachment.id}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-surface-border px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm text-slate-700" dir="auto">{attachment.name}</p>
+                      <p className="text-xs text-slate-400">
+                        {Math.ceil(attachment.sizeBytes / 1024)} Ko
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={downloadingDocumentId === attachment.id}
+                      onClick={() => void downloadDocument(attachment.id, attachment.name)}
+                      className="inline-flex items-center gap-1 text-xs text-navy-600 hover:underline disabled:opacity-50"
+                    >
+                      <Download className="h-3.5 w-3.5" aria-hidden />
+                      Télécharger
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }
