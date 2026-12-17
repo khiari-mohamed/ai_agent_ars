@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from enum import Enum
+from typing import Literal
 
 from app.services.text_normalization import normalize_for_search
 
@@ -53,3 +54,22 @@ def matches_human_request(text: str) -> bool:
     """Explicit request for a human. Phrase-level on purpose: a bare 'agent' or
     'personne' must NOT trigger it ('personne ne m'a répondu', 'agent IA')."""
     return _HUMAN_REQUEST.search(normalize_for_search(text)) is not None
+
+
+_CHOICE_FR = re.compile(
+    r"\b(francais|fransi|franci|frensi|fransais|french)\b|فرنس|فرانس"
+)
+_CHOICE_TN = re.compile(
+    r"\b(tounsi|tounsy|tounsia|tunsi|tonsi|tunisien|tunisienne|derja|darija|dardja|dirja|3arbi|arbi)\b"
+    r"|تونسي|دارج|عربي"
+)
+
+
+def detect_language_choice(text: str) -> Literal["fr", "tn"] | None:
+    """Caller's answer to 'français ou tounsi ?'. None when absent or ambiguous."""
+    normalized = normalize_for_search(text)
+    fr = _CHOICE_FR.search(normalized) is not None
+    tn = _CHOICE_TN.search(normalized) is not None
+    if fr == tn:
+        return None
+    return "fr" if fr else "tn"

@@ -1,0 +1,105 @@
+name: ars-agent
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: ars-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ars_agent
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ars_agent"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    container_name: ars-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--protected-mode", "no"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+
+  backend:
+    build:
+      context: ../backend
+      args:
+        TORCH_INDEX_URL: https://download.pytorch.org/whl/cpu
+    image: ars-agent-backend:latest
+    container_name: ars-backend
+    restart: unless-stopped
+    network_mode: host
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      LLM_FALLBACK: "none"
+      WHISPER_MODEL_PATH: /models/whisper-ars-ct2
+      WHISPER_DEVICE: cpu
+      WHISPER_COMPUTE_TYPE: int8
+      EMBEDDING_DEVICE: cpu
+      EMBEDDING_MODEL: /models/hf/bge-m3
+      HF_HUB_OFFLINE: "1"
+      TELEPHONY_ENABLED: "true"
+      TELEPHONY_HOST: 127.0.0.1
+      TELEPHONY_PORT: "9092"
+      TELEPHONY_MAX_CALLS: "2"
+    volumes:
+      - /opt/ars/models/whisper-ars-ct2:/models/whisper-ars-ct2:ro
+      - /opt/ars/hf:/models/hf
+      - /opt/ars/uploads:/app/var/uploads
+    command:
+      [
+        "uvicorn", "app.main:app",
+        "--host", "127.0.0.1", "--port", "8000",
+        "--workers", "1", "--loop", "uvloop", "--http", "httptools",
+        "--no-access-log",
+      ]
+    logging: *logging
+
+  asterisk:
+    image: andrius/asterisk:23.5.0_debian-forky-fc8d313
+    container_name: ars-asterisk
+    restart: unless-stopped
+    network_mode: host
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      TELEPHONY_META_KEY: ${TELEPHONY_META_KEY:?set TELEPHONY_META_KEY in deploy/.env}
+    volumes:
+      - ./asterisk/pjsip.conf:/etc/asterisk/pjsip.conf:ro
+      - ./asterisk/extensions.conf:/etc/asterisk/extensions.conf:ro
+      - ./asterisk/rtp.conf:/etc/asterisk/rtp.conf:ro
+    logging: *logging
+
+volumes:
+  pgdata:
+  redisdata:

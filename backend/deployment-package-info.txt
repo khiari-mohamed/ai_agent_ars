@@ -1,0 +1,351 @@
+ARS BACKEND DEPLOYMENT PACKAGE — FACTS FOR DEPLOYMENT PLANNING
+Collected from the current workspace on 2026-12-17.
+Secret values are intentionally excluded. The .env.example section below lists
+variable names only; each value is replaced with <set>.
+
+1. backend/Dockerfile (full)
+-------------------------------------------------------------------------------
+# ─── Build stage ──────────────────────────────────────────────────────────────
+FROM python:3.12-slim AS builder
+
+# CPU wheels by default. For a GPU host build with:
+#   --build-arg TORCH_INDEX_URL=https://download.pytorch.org/whl/cu124
+ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
+
+WORKDIR /build
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential libpq-dev gcc \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+COPY requirements.txt .
+# torch first, from the chosen index, so pip does not pull a CUDA build from PyPI.
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir torch --index-url ${TORCH_INDEX_URL} \
+    && pip install --no-cache-dir -r requirements.txt
+
+# ─── Runtime stage ────────────────────────────────────────────────────────────
+FROM python:3.12-slim AS runtime
+
+RUN groupadd -r appuser && useradd -r -g appuser appuser
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq5 curl \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    HF_HOME=/models/hf \
+    LD_LIBRARY_PATH=/opt/venv/lib/python3.12/site-packages/nvidia/cublas/lib:/opt/venv/lib/python3.12/site-packages/nvidia/cudnn/lib
+
+# Model cache: mount a volume on /models so BGE-M3 (~2.2 GB) is downloaded once.
+RUN mkdir -p /models/hf /app/var/uploads && chown -R appuser:appuser /models /app/var
+
+COPY --chown=appuser:appuser . .
+
+RUN rm -rf tests/ requirements-dev.txt
+
+USER appuser
+
+EXPOSE 8000
+
+# start-period covers the BGE-M3 load at startup.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=180s --retries=3 \
+    CMD curl -f http://localhost:8000/health || exit 1
+
+# One worker on purpose: each worker holds its own copy of the embedding model.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", \
+     "--workers", "1", "--loop", "uvloop", "--http", "httptools", \
+     "--no-access-log"]
+
+2. backend/docker-compose.dev.yml (full)
+-------------------------------------------------------------------------------
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: ars-postgres
+    environment:
+      POSTGRES_DB: ars_agent
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports:
+      - "5433:5432"   # 5433 so it never collides with a local Postgres on 5432
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ars_agent"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: ars-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
+  redisdata:
+
+3. backend/.env.example — names only; values redacted
+-------------------------------------------------------------------------------
+APP_ENV=<set>
+APP_DEBUG=<set>
+APP_SECRET_KEY=<set>
+ALLOWED_ORIGINS=<set>
+POSTGRES_PASSWORD=<set>
+DATABASE_URL=<set>
+DATABASE_POOL_SIZE=<set>
+DATABASE_MAX_OVERFLOW=<set>
+REDIS_URL=<set>
+REDIS_SESSION_TTL_SECONDS=<set>
+REDIS_CACHE_TTL_SECONDS=<set>
+UPLOAD_DIR=<set>
+UPLOAD_MAX_BYTES=<set>
+UPLOAD_MAX_FILES_PER_CONVERSATION=<set>
+JWT_SECRET_KEY=<set>
+JWT_ALGORITHM=<set>
+ANTHROPIC_API_KEY=<set>
+OPENAI_API_KEY=<set>
+LLM_PRIMARY=<set>
+LLM_FALLBACK=<set>
+LLM_MODEL_CLAUDE=<set>
+LLM_MODEL_CLAUDE_FAST=<set>
+LLM_MODEL_OPENAI=<set>
+LLM_MODEL_OPENAI_FAST=<set>
+LLM_MAX_TOKENS=<set>
+LLM_REPLY_MAX_TOKENS=<set>
+LLM_TIMEOUT_SECONDS=<set>
+LLM_MAX_RETRIES=<set>
+LLM_TEMPERATURE_RESPONSE=<set>
+LLM_TEMPERATURE_SUMMARY=<set>
+ELEVENLABS_API_KEY=<set>
+ELEVENLABS_VOICE_ID=<set>
+ELEVENLABS_MODEL_ID=<set>
+ELEVENLABS_BASE_URL=<set>
+ELEVENLABS_OUTPUT_FORMAT=<set>
+ELEVENLABS_STABILITY=<set>
+ELEVENLABS_SIMILARITY=<set>
+ELEVENLABS_PRONUNCIATION_DICT_ID=<set>
+ELEVENLABS_PRONUNCIATION_DICT_VERSION=<set>
+TTS_CHUNK_PACK_CHARS=<set>
+TTS_CONTEXT_STITCHING=<set>
+TTS_STYLE=<set>
+TTS_USE_SPEAKER_BOOST=<set>
+TTS_TIMEOUT_SECONDS=<set>
+TTS_MAX_CHARS=<set>
+TTS_CACHE_TTL_SECONDS=<set>
+VOICE_MAX_UTTERANCE_BYTES=<set>
+VOICE_IDLE_TIMEOUT_SECONDS=<set>
+VOICE_MAX_TURNS_PER_MINUTE=<set>
+VOICE_TTS_CONCURRENCY=<set>
+TELEPHONY_ENABLED=<set>
+TELEPHONY_META_KEY=<set>
+TELEPHONY_HOST=<set>
+TELEPHONY_PORT=<set>
+TELEPHONY_MAX_CALLS=<set>
+WHISPER_MODEL_PATH=<set>
+WHISPER_DEVICE=<set>
+WHISPER_COMPUTE_TYPE=<set>
+WHISPER_BEAM_SIZE=<set>
+STT_VAD_FILTER=<set>
+STT_PRELOAD=<set>
+STT_MAX_AUDIO_SECONDS=<set>
+STT_MAX_UPLOAD_BYTES=<set>
+DIGIHEALTH_BASE_URL=<set>
+DIGIHEALTH_CLIENT_ID=<set>
+DIGIHEALTH_CLIENT_SECRET=<set>
+DIGIHEALTH_TIMEOUT_SECONDS=<set>
+DIGIHEALTH_CIRCUIT_BREAKER_THRESHOLD=<set>
+CRM_BASE_URL=<set>
+CRM_API_KEY=<set>
+CRM_TIMEOUT_SECONDS=<set>
+SMS_GATEWAY_URL=<set>
+SMS_GATEWAY_API_KEY=<set>
+SMS_OTP_EXPIRE_SECONDS=<set>
+SMS_OTP_MAX_ATTEMPTS=<set>
+SMTP_HOST=<set>
+SMTP_PORT=<set>
+SMTP_USER=<set>
+SMTP_PASSWORD=<set>
+SMTP_FROM=<set>
+SMTP_TLS=<set>
+CELERY_BROKER_URL=<set>
+CELERY_RESULT_BACKEND=<set>
+SENTRY_DSN=<set>
+OTEL_ENDPOINT=<set>
+LOG_LEVEL=<set>
+EMBEDDING_MODEL=<set>
+EMBEDDING_DIM=<set>
+EMBEDDING_DEVICE=<set>
+EMBEDDING_BATCH_SIZE=<set>
+EMBEDDING_MAX_SEQ_LENGTH=<set>
+EMBEDDING_PRELOAD=<set>
+EMBEDDING_CACHE_DIR=<set>
+RAG_TOP_K=<set>
+RAG_CANDIDATES=<set>
+RAG_DENSE_WEIGHT=<set>
+RAG_LEXICAL_WEIGHT=<set>
+RAG_MIN_SCORE=<set>
+RAG_TRIGRAM_THRESHOLD=<set>
+RAG_HNSW_EF_SEARCH=<set>
+AUTH_LOCKOUT_DURATION_SECONDS=<set>
+AUTH_MAX_ATTEMPTS=<set>
+TOTP_ISSUER=<set>
+
+4. backend/requirements.txt (full)
+-------------------------------------------------------------------------------
+# Web framework
+fastapi==0.111.1
+uvicorn[standard]==0.30.1
+python-multipart==0.0.9
+
+# ASGI / WebSocket
+websockets==12.0
+python-socketio==5.11.3
+
+# Database (PostgreSQL only)
+sqlalchemy==2.0.31
+asyncpg==0.29.0
+alembic==1.13.2
+pgvector==0.3.2
+
+# Cache
+redis==5.0.7
+hiredis==2.3.2
+
+# Validation & settings
+pydantic[email]==2.8.2
+pydantic-settings==2.3.4
+
+# HTTP client
+httpx==0.27.0
+tenacity==8.4.2
+
+# Auth / Security
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+bcrypt>=4.0.1,<5
+pyotp==2.9.0
+
+# AI / LLM (versions revisited in step 4 with llm_service)
+anthropic>=0.40,<1
+openai==1.37.0
+tiktoken==0.7.0
+
+# Embeddings (BGE-M3, local). torch is installed first in the Dockerfile
+# from the CPU or CUDA wheel index; locally just `pip install -r`.
+numpy>=1.26,<3
+torch>=2.4,<3
+sentence-transformers>=3.3,<6
+# STT: fine-tuned Whisper converted to CTranslate2
+av>=11,<19
+faster-whisper>=1.1,<2
+
+# Documents
+pypdf==4.3.1
+python-docx==1.1.2
+
+# Async task queue
+celery==5.4.0
+kombu==5.3.7
+
+# Observability
+structlog==24.2.0
+prometheus-client==0.20.0
+sentry-sdk[fastapi]==2.9.0
+opentelemetry-sdk==1.25.0
+opentelemetry-instrumentation-fastapi==0.46b0
+opentelemetry-instrumentation-sqlalchemy==0.46b0
+opentelemetry-instrumentation-redis==0.46b0
+opentelemetry-exporter-otlp==1.25.0
+
+# Utilities
+python-dateutil==2.9.0
+tzdata
+uuid7==0.1.0
+orjson==3.10.6
+cryptography==42.0.8
+
+5. Whisper model
+-------------------------------------------------------------------------------
+Configured model path: /models/whisper-ars-ct2 (container path).
+Local workspace path: backend\models\whisper-ars-ct2
+Measured local directory: 488,600,785 bytes = 0.455 GiB = 0.489 GB decimal.
+Files:
+  config.json       2,609 bytes
+  model.bin       483,546,977 bytes
+  tokenizer.json    3,931,230 bytes
+  vocabulary.json   1,119,969 bytes
+
+6. Embeddings
+-------------------------------------------------------------------------------
+Model/provider: BAAI/bge-m3 via sentence-transformers; output dimension 1024.
+Inference: local CPU or CUDA, selected by EMBEDDING_DEVICE. It is not an
+embedding API call and text is not sent to an embedding service for inference.
+Model acquisition: SentenceTransformer downloads from Hugging Face if absent
+from its local cache. Hostname: huggingface.co. Docker sets HF_HOME=/models/hf;
+mount persistent storage at /models/hf to retain the cache across container
+replacements. The Dockerfile estimates BGE-M3 at approximately 2.2 GB.
+
+7. Knowledge-base loading
+-------------------------------------------------------------------------------
+Loader: backend/scripts/ingest_rag_data.py. It validates JSONL records, embeds
+them with the local embedding model, and upserts them to PostgreSQL/pgvector.
+From backend/, run a dry check first:
+
+  .\.venv\Scripts\python.exe -m scripts.ingest_rag_data --file ".\data\04_rag_knowledge_base_v3.jsonl" --dry-run
+
+Then ingest:
+
+  .\.venv\Scripts\python.exe -m scripts.ingest_rag_data --file ".\data\04_rag_knowledge_base_v3.jsonl"
+
+Current checked-in source file:
+  backend\data\04_rag_knowledge_base_v3.jsonl
+  2,346,491 bytes = 2.238 MiB; 3,369 nonblank JSON records; 0 malformed lines.
+
+Historical setup record (SETUP-AND-EVALUATION-STATUS.md, dated 2026-11-09):
+the successful full ingestion used
+C:\Users\LENOVO\Downloads\ARS_FINAL\rag\rag_knowledge_base.jsonl and reported
+5,749 records. That external source file was not measured in this collection.
+The checked-in JSONL is a different export/version, so the historical count
+does not describe the current checked-in file.
+
+8. Requested Select-String results (tests excluded; exact matching lines)
+-------------------------------------------------------------------------------
+app\core\config.py:10: _DEFAULT_ORIGINS = ["http://localhost:3000"]
+app\core\config.py:28: ALLOWED_ORIGINS: str | list[str] = "http://localhost:3000"
+app\core\config.py:55: DATABASE_URL: str
+app\core\config.py:59: @field_validator("DATABASE_URL")
+app\core\config.py:64: "DATABASE_URL doit commencer par 'postgresql+asyncpg://' "
+app\core\config.py:105: ELEVENLABS_BASE_URL: str = "https://api.elevenlabs.io"
+app\core\config.py:160: DIGIHEALTH_BASE_URL: str = "https://mock.digihealth.local/v1"
+app\core\config.py:167: CRM_BASE_URL: str = "https://mock.crm.local/api"
+app\core\config.py:172: SMS_GATEWAY_URL: str = "https://mock.sms.local/send"
+app\db\session.py:15: settings.DATABASE_URL,
+app\services\llm_service.py:413: self._providers_by_name: dict[str, _ClaudeProvider | _OpenAIProvider] = {}
+app\services\llm_service.py:417: if name in self._providers_by_name:
+app\services\llm_service.py:418: return self._providers_by_name[name]
+app\services\llm_service.py:426: self._providers_by_name[name] = provider
+app\services\llm_service.py:435: def _providers(
+app\services\llm_service.py:454: logger.warning("llm_provider_failed", provider=provider_name, error=str(exc))
+app\services\llm_service.py:471: for provider in self._providers(provider_name):
+app\services\llm_service.py:512: for provider in self._providers():
+app\services\llm_service.py:546: for provider in self._providers_by_name.values():
+app\services\tts_service.py:112: base_url=settings.ELEVENLABS_BASE_URL,

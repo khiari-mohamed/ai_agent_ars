@@ -41,6 +41,7 @@ from app.services.prompts import (
     GOODBYE,
     GREETING,
     PHONE_CALLBACK,
+    PHONE_GREETING,
     PHONE_TECHNICAL_CALLBACK,
     SYSTEM_PROMPT,
     TECHNICAL,
@@ -57,6 +58,7 @@ from app.services.tunisian_normalizer import normalize_tunisian_text, should_nor
 from app.services.utterance_filter import (
     UtteranceKind,
     classify_utterance,
+    detect_language_choice,
     matches_human_request,
 )
 
@@ -159,10 +161,11 @@ class Orchestrator:
             runtime_settings = await get_configured_darija_settings()
             session["darija_script"] = runtime_settings.script
             session["tunisian_normalizer_enabled"] = runtime_settings.normalizer_enabled
+            greeting = PHONE_GREETING if self.channel == "VOIP" else GREETING
             if not session["transcript"]:
                 self._count_active(session)
                 reply = self._display_for_script(
-                    GREETING, parse_darija_script(session["darija_script"])
+                    greeting, parse_darija_script(session["darija_script"])
                 )
                 session["transcript"].append(
                     {"role": "assistant", "content": reply.display_text, "language": reply.language}
@@ -171,7 +174,7 @@ class Orchestrator:
                 return self._result(reply, session)
             return self._result(
                 self._display_for_script(
-                    GREETING, parse_darija_script(session["darija_script"])
+                    greeting, parse_darija_script(session["darija_script"])
                 ),
                 session,
             )
@@ -225,7 +228,18 @@ class Orchestrator:
         mark_ticket_confirmation(session, text)
         session["state"] = ConvState.ACTIVE.value
         self._count_active(session)
-        if language_hint in ("fr", "tn"):
+        language_answer = False
+        if self.channel == "VOIP":
+            # Phone: the greeting asks "français ou tounsi ?". The first answer fixes the
+            # call language; the STT language router no longer overrides it afterwards.
+            if not session.get("language_locked"):
+                choice = detect_language_choice(text)
+                chosen = choice or (language_hint if language_hint in ("fr", "tn") else None)
+                if chosen:
+                    session["language"] = chosen
+                session["language_locked"] = True
+                language_answer = choice is not None and len(text.split()) <= 6
+        elif language_hint in ("fr", "tn"):
             session["language"] = language_hint
         language = session["language"] or "fr"
         session["transcript"].append({"role": "user", "content": text, "language": session["language"]})
@@ -235,7 +249,11 @@ class Orchestrator:
         if matches_human_request(text):
             return await self._escalate(session, TRANSFER[language], "USER_REQUESTED")
 
-        kind = classify_utterance(text) if not session["ticket_draft"] else UtteranceKind.SOCIAL
+        kind = (
+            UtteranceKind.SOCIAL
+            if language_answer or session["ticket_draft"]
+            else classify_utterance(text)
+        )
         if session["tunisian_normalizer_enabled"] and should_normalize(
             text,
             language=language_hint or session["language"],
