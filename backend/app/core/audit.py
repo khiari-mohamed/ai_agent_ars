@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import structlog
 
@@ -31,13 +31,13 @@ class AuditLogger:
         conversation_id: str | UUID | None = None,
         details: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        import uuid as _uuid
-
-        event_id = str(_uuid.uuid4())
+        event_id = uuid4()
         timestamp = datetime.now(timezone.utc)
         details_str = json.dumps(details or {}, default=str)
 
-        signature = sign_audit_event(event_id, timestamp.isoformat(), event_type, details_str)
+        signature = sign_audit_event(
+            str(event_id), timestamp.isoformat(), event_type, details_str
+        )
 
         return {
             "id": event_id,
@@ -45,7 +45,7 @@ class AuditLogger:
             "event_type": event_type,
             "actor_type": actor_type,
             "actor_id": str(actor_id),
-            "conversation_id": str(conversation_id) if conversation_id else None,
+            "conversation_id": UUID(str(conversation_id)) if conversation_id else None,
             "action": action,
             "resource": resource,
             "result": result,

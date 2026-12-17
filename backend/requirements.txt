@@ -28,7 +28,7 @@ tenacity==8.4.2
 # Auth / Security
 python-jose[cryptography]==3.3.0
 passlib[bcrypt]==1.7.4
-bcrypt>=4.0.1,<5
+bcrypt==4.0.1
 pyotp==2.9.0
 
 # AI / LLM (versions revisited in step 4 with llm_service)

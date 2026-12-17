@@ -63,6 +63,7 @@ interface ApiConversation {
   language: Conversation['language'];
   sentiment_score: number;
   sentiment_label: Conversation['sentimentLabel'];
+  satisfaction_score: number | null;
   ticket_id: string | null;
   duration_seconds: number;
   escalation_reason: string | null;
@@ -81,6 +82,7 @@ function mapConversationListItem(item: ApiConversation): ConversationListItem {
     language: item.language,
     sentimentScore: item.sentiment_score,
     sentimentLabel: item.sentiment_label,
+    satisfactionScore: item.satisfaction_score,
     ticketId: item.ticket_id,
     durationSeconds: item.duration_seconds,
     escalationReason: item.escalation_reason,
@@ -350,7 +352,7 @@ export const adminApi = {
       avg_response_time_ms: number | null;
       avg_sentiment_score: number;
       tickets_open_count: number;
-      satisfaction_score: number;
+      satisfaction_score: number | null;
     }>('/admin/stats/dashboard', getToken());
     return {
       conversationsToday: stats.conversations_today,
@@ -404,6 +406,8 @@ export const adminApi = {
 
   sendEmail: (conversationId: string) =>
     api.post<{ status: string }>(`/admin/conversations/${conversationId}/email/send`, {}, getToken()),
+  validateEmail: (conversationId: string) =>
+    api.post<{ status: string }>(`/admin/conversations/${conversationId}/email/validate`, {}, getToken()),
 
   listTickets: async (filters: Partial<TicketFilters>, page: number, limit: number) => {
     const params = toQuery({

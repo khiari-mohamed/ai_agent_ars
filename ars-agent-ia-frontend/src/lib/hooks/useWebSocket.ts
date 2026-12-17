@@ -89,6 +89,7 @@ export function useWebSocket(transport: Transport = 'chat') {
   const wsRef = useRef<WebSocket | null>(null);
   const sessionReadyRef = useRef(false);
   const uploadTokenRef = useRef<string | null>(null);
+  const feedbackTokenRef = useRef<string | null>(null);
   const attemptRef = useRef(0);
   const retryTimerRef = useRef<number | null>(null);
   const startTimerRef = useRef<number | null>(null);
@@ -168,6 +169,7 @@ export function useWebSocket(transport: Transport = 'chat') {
           sessionReadyRef.current = true;
           attemptRef.current = 0;
           uploadTokenRef.current = event.uploadToken;
+          feedbackTokenRef.current = event.feedbackToken;
           store.setConversationId(event.conversationId);
           store.setStatus('ACTIVE');
           break;
@@ -370,6 +372,21 @@ export function useWebSocket(transport: Transport = 'chat') {
     );
   }, []);
 
+  const submitSatisfaction = useCallback(async (score: number): Promise<void> => {
+    const store = useConversationStore.getState();
+    const feedbackToken = feedbackTokenRef.current;
+    if (!feedbackToken || !store.conversationId || store.status === 'ACTIVE') {
+      throw new Error('La session d’évaluation n’est plus disponible.');
+    }
+    await api.post(
+      `/chat/${encodeURIComponent(store.conversationId)}/satisfaction`,
+      { score },
+      undefined,
+      { headers: { 'X-Feedback-Token': feedbackToken } },
+    );
+    store.setSatisfactionScore(score);
+  }, []);
+
   const closeConversation = useCallback(() => {
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(clientMessage.close());
@@ -487,6 +504,7 @@ export function useWebSocket(transport: Transport = 'chat') {
     uploadTicketFile,
     listTicketFiles,
     deleteTicketFile,
+    submitSatisfaction,
     closeConversation,
     startRecording,
     stopRecording,

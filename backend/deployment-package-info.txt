@@ -155,6 +155,7 @@ VOICE_MAX_UTTERANCE_BYTES=<set>
 VOICE_IDLE_TIMEOUT_SECONDS=<set>
 VOICE_MAX_TURNS_PER_MINUTE=<set>
 VOICE_TTS_CONCURRENCY=<set>
+WS_MAX_CONNECTIONS_PER_MINUTE=<set>
 TELEPHONY_ENABLED=<set>
 TELEPHONY_META_KEY=<set>
 TELEPHONY_HOST=<set>
@@ -186,6 +187,8 @@ SMTP_USER=<set>
 SMTP_PASSWORD=<set>
 SMTP_FROM=<set>
 SMTP_TLS=<set>
+SMTP_TIMEOUT_SECONDS=<set>
+SMTP_ALLOWED_RECIPIENTS=<set>
 CELERY_BROKER_URL=<set>
 CELERY_RESULT_BACKEND=<set>
 SENTRY_DSN=<set>
@@ -241,7 +244,7 @@ tenacity==8.4.2
 # Auth / Security
 python-jose[cryptography]==3.3.0
 passlib[bcrypt]==1.7.4
-bcrypt>=4.0.1,<5
+bcrypt==4.0.1
 pyotp==2.9.0
 
 # AI / LLM (versions revisited in step 4 with llm_service)

@@ -18,11 +18,19 @@ const RESULT_CONFIG: Record<AuditEvent['result'], { icon: typeof CheckCircle; co
 
 const EVENT_TYPES: ReadonlyArray<{ value: string; label: string }> = [
   { value: 'ADMIN_LOGIN', label: 'Connexion admin' },
+  { value: 'ADMIN_BOOTSTRAPPED', label: 'Administrateur initial créé' },
   { value: 'AUTH_FAILURE', label: 'Échec d’authentification' },
   { value: 'AUTH_LOCKOUT', label: 'Compte verrouillé' },
   { value: 'CONVERSATION_STARTED', label: 'Conversation démarrée' },
   { value: 'CONVERSATION_CLOSED', label: 'Conversation terminée' },
+  { value: 'CONVERSATION_SATISFACTION_SUBMITTED', label: 'Évaluation client reçue' },
+  { value: 'TICKET_CREATED', label: 'Ticket créé' },
+  { value: 'TICKET_UPDATED', label: 'Ticket modifié' },
+  { value: 'KNOWLEDGE_CREATED', label: 'Document de connaissance créé' },
+  { value: 'KNOWLEDGE_DELETED', label: 'Document de connaissance supprimé' },
   { value: 'EMAIL_SENT', label: 'Email envoyé' },
+  { value: 'EMAIL_VALIDATED', label: 'Email validé' },
+  { value: 'EMAIL_SEND_FAILED', label: 'Échec d’envoi email' },
   { value: 'USER_CREATED', label: 'Utilisateur créé' },
   { value: 'USER_UPDATED', label: 'Utilisateur modifié' },
 ];

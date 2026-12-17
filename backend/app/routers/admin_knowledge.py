@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.audit import audit
+from app.db.repositories.audit_repo import AuditRepository
 from app.db.repositories.knowledge_repo import KnowledgeRepository
 from app.db.session import get_db
+from app.models.db.user import User
 from app.models.schemas.knowledge import (
     KnowledgeDocCreate,
     KnowledgeDocOut,
@@ -18,6 +21,10 @@ from app.routers.dependencies import require_role
 from app.services.rag_service import RAGService
 
 router = APIRouter(prefix="/admin/knowledge", tags=["admin-knowledge"])
+
+
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
 
 
 @router.get(
@@ -42,11 +49,12 @@ async def list_knowledge_docs(
     "",
     response_model=KnowledgeDocOut,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_role("ADMIN", "SUPERVISEUR"))],
 )
 async def create_knowledge_doc(
     payload: KnowledgeDocCreate,
+    request: Request,
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("ADMIN", "SUPERVISEUR")),
 ) -> KnowledgeDocOut:
     """Adds (or, with an existing external_id, updates) a doc on the fly, e.g. a manual
     correction by an ARS agent. Bulk loads go through scripts/ingest_rag_data.py."""
@@ -60,6 +68,22 @@ async def create_knowledge_doc(
         title=payload.title,
         metadata=payload.metadata,
     )
+    await AuditRepository(db).write(
+        audit.build_event(
+            event_type="KNOWLEDGE_CREATED",
+            actor_type="AGENT_HUMAIN",
+            actor_id=str(current_user.id),
+            action="create_knowledge_doc",
+            resource=f"knowledge:{doc_id}",
+            result="SUCCESS",
+            ip_address=_client_ip(request),
+            details={
+                "source": payload.source,
+                "intent": payload.intent,
+                "language": payload.language,
+            },
+        )
+    )
     await db.commit()
     doc = await KnowledgeRepository(db).get_doc(uuid.UUID(doc_id))
     if doc is None:  # pragma: no cover - committed one line above
@@ -72,16 +96,28 @@ async def create_knowledge_doc(
     response_class=Response,
     response_model=None,
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(require_role("ADMIN"))],
 )
 async def delete_knowledge_doc(
     doc_id: uuid.UUID,
+    request: Request,
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role("ADMIN")),
 ) -> Response:
     repo = KnowledgeRepository(db)
     if await repo.get_doc(doc_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Document introuvable")
     await repo.delete_doc(doc_id)
+    await AuditRepository(db).write(
+        audit.build_event(
+            event_type="KNOWLEDGE_DELETED",
+            actor_type="AGENT_HUMAIN",
+            actor_id=str(current_user.id),
+            action="delete_knowledge_doc",
+            resource=f"knowledge:{doc_id}",
+            result="SUCCESS",
+            ip_address=_client_ip(request),
+        )
+    )
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

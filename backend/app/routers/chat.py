@@ -6,8 +6,8 @@ from pydantic import ValidationError
 from app.core.exceptions import AppError
 from app.core.logging import get_logger
 from app.models.schemas.conversation import WSIncomingMessage
-from app.routers.chat_session import ConversationWebSocketSession
-from app.services.attachment_service import make_upload_token
+from app.routers.chat_session import ConversationWebSocketSession, accept_websocket
+from app.services.attachment_service import make_feedback_token, make_upload_token
 from app.services.orchestrator import Orchestrator
 
 router = APIRouter(tags=["chat"])
@@ -18,7 +18,8 @@ _MAX_FRAME_CHARS = 8000
 
 @router.websocket("/ws/chat")
 async def websocket_chat(websocket: WebSocket) -> None:
-    await websocket.accept()
+    if not await accept_websocket(websocket):
+        return
     session = await ConversationWebSocketSession.open(
         websocket, channel="CHAT_WEB", action="open_chat"
     )
@@ -36,6 +37,7 @@ async def websocket_chat(websocket: WebSocket) -> None:
             {
                 "conversationId": session.conversation_id,
                 "uploadToken": make_upload_token(session.conversation_id),
+                "feedbackToken": make_feedback_token(session.conversation_id),
             },
         )
         greeting = await orch.greeting()

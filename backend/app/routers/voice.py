@@ -6,7 +6,8 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.routers.chat_session import ConversationWebSocketSession
+from app.routers.chat_session import ConversationWebSocketSession, accept_websocket
+from app.services.attachment_service import make_feedback_token
 from app.services.orchestrator import Orchestrator
 from app.services.stt_service import get_stt_service
 from app.services.tts_service import get_tts_service
@@ -62,7 +63,8 @@ class _EnvelopeSocket:
 
 @router.websocket("/ws/voice")
 async def websocket_voice(websocket: WebSocket) -> None:
-    await websocket.accept()
+    if not await accept_websocket(websocket):
+        return
     session = await ConversationWebSocketSession.open(
         websocket,
         channel="VOIP",
@@ -88,6 +90,7 @@ async def websocket_voice(websocket: WebSocket) -> None:
             "session",
             {
                 "conversationId": session.conversation_id,
+                "feedbackToken": make_feedback_token(session.conversation_id),
                 "inputFormats": ["container", "webm", "mp4", "pcm16"],
                 "outputFormat": settings.ELEVENLABS_OUTPUT_FORMAT,
             },

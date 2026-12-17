@@ -1,8 +1,8 @@
-"""Knowledge base for BGE-M3 (1024 dims) with hybrid search (pgvector + pg_trgm)
+"""Knowledge base for BGE-M3 (1024 dims) with hybrid search (pgvector + pg_trgm).
 
-DESTRUCTIVE for knowledge_docs / knowledge_chunks: existing rows carry OpenAI
-embeddings (1536 dims) that are incompatible with BGE-M3 (1024 dims). They are
-deleted; re-run `python -m scripts.ingest_rag_data` after upgrading.
+Existing knowledge documents and their original chunks are preserved. The old
+1536-dimension chunks are copied to `knowledge_chunks_legacy` for re-embedding
+and rollback; run `python -m scripts.reindex_knowledge_docs` after upgrading.
 
 Revision ID: 003_hybrid_kb_bge_m3
 Revises: 002_pgvector_knowledge_base
@@ -11,6 +11,8 @@ Create Date: 2026-11-05
 from __future__ import annotations
 
 import sqlalchemy as sa
+from pgvector.sqlalchemy import Vector
+from sqlalchemy.dialects.postgresql import UUID
 
 from alembic import op
 
@@ -23,13 +25,14 @@ depends_on = None
 def upgrade() -> None:
     op.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm")
 
-    # Old ivfflat index (lists=100) is a poor fit for a few thousand rows.
+    # Keep the original text and vectors until the new index has been rebuilt.
     op.execute("DROP INDEX IF EXISTS knowledge_chunks_embedding_idx")
-
-    # Old embeddings are unusable at 1024 dims; the table must be empty to retype.
-    op.execute("DELETE FROM knowledge_chunks")
-    op.execute("DELETE FROM knowledge_docs")
-    op.execute("ALTER TABLE knowledge_chunks ALTER COLUMN embedding TYPE vector(1024)")
+    op.execute(
+        "CREATE TABLE knowledge_chunks_legacy AS "
+        "SELECT id, doc_id, chunk_index, content, embedding, token_count, created_at "
+        "FROM knowledge_chunks"
+    )
+    op.drop_table("knowledge_chunks")
 
     # ── knowledge_docs ────────────────────────────────────────────────────────
     op.add_column("knowledge_docs", sa.Column("row_no", sa.Integer(), nullable=True))
@@ -59,13 +62,35 @@ def upgrade() -> None:
     op.create_index("ix_knowledge_docs_language", "knowledge_docs", ["language"])
     op.create_index("ix_knowledge_docs_content_hash", "knowledge_docs", ["content_hash"])
 
-    # ── knowledge_chunks ──────────────────────────────────────────────────────
-    # Table is empty here, so NOT NULL columns can be added without defaults.
-    op.add_column("knowledge_chunks", sa.Column("search_text", sa.Text(), nullable=False))
-    op.add_column(
-        "knowledge_chunks", sa.Column("embedding_model", sa.String(64), nullable=False)
+    # Recreate the chunks table with the new vector dimension and search fields.
+    op.create_table(
+        "knowledge_chunks",
+        sa.Column(
+            "id",
+            UUID(as_uuid=True),
+            primary_key=True,
+            server_default=sa.text("gen_random_uuid()"),
+        ),
+        sa.Column(
+            "doc_id",
+            UUID(as_uuid=True),
+            sa.ForeignKey("knowledge_docs.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column("chunk_index", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column("content", sa.Text(), nullable=False),
+        sa.Column("search_text", sa.Text(), nullable=False),
+        sa.Column("embedding", Vector(1024), nullable=False),
+        sa.Column("embedding_model", sa.String(64), nullable=False),
+        sa.Column("token_count", sa.Integer(), nullable=True),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now(),
+        ),
     )
-
+    op.create_index("ix_knowledge_chunks_doc_id", "knowledge_chunks", ["doc_id"])
     op.execute(
         "CREATE INDEX ix_knowledge_chunks_search_text_trgm "
         "ON knowledge_chunks USING gin (search_text gin_trgm_ops)"
@@ -80,13 +105,42 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute("DROP INDEX IF EXISTS ix_knowledge_chunks_embedding_hnsw")
     op.execute("DROP INDEX IF EXISTS ix_knowledge_chunks_search_text_trgm")
+    op.drop_table("knowledge_chunks")
 
-    op.execute("DELETE FROM knowledge_chunks")
-    op.execute("DELETE FROM knowledge_docs")
-
-    op.drop_column("knowledge_chunks", "embedding_model")
-    op.drop_column("knowledge_chunks", "search_text")
-    op.execute("ALTER TABLE knowledge_chunks ALTER COLUMN embedding TYPE vector(1536)")
+    # Restore the original 1536-dimension chunks from the retained migration copy.
+    op.create_table(
+        "knowledge_chunks",
+        sa.Column(
+            "id",
+            UUID(as_uuid=True),
+            primary_key=True,
+            server_default=sa.text("gen_random_uuid()"),
+        ),
+        sa.Column(
+            "doc_id",
+            UUID(as_uuid=True),
+            sa.ForeignKey("knowledge_docs.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column("chunk_index", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column("content", sa.Text(), nullable=False),
+        sa.Column("embedding", Vector(1536), nullable=False),
+        sa.Column("token_count", sa.Integer(), nullable=True),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now(),
+        ),
+    )
+    op.execute(
+        "INSERT INTO knowledge_chunks "
+        "(id, doc_id, chunk_index, content, embedding, token_count, created_at) "
+        "SELECT id, doc_id, chunk_index, content, embedding, token_count, created_at "
+        "FROM knowledge_chunks_legacy"
+    )
+    op.drop_table("knowledge_chunks_legacy")
+    op.create_index("ix_knowledge_chunks_doc_id", "knowledge_chunks", ["doc_id"])
 
     op.drop_index("ix_knowledge_docs_content_hash", table_name="knowledge_docs")
     op.drop_index("ix_knowledge_docs_language", table_name="knowledge_docs")

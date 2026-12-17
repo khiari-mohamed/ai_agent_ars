@@ -22,6 +22,7 @@ export default function ConversationDetailPage() {
   const navigate  = useNavigate();
   const convAsync = useAsync<Conversation>();
   const sendAsync = useAsync<{ status: string }>();
+  const validateAsync = useAsync<{ status: string }>();
 
   const load = useCallback(() => {
     if (!id) return;
@@ -35,7 +36,22 @@ export default function ConversationDetailPage() {
     if (!id) return;
     const res = await sendAsync.run(adminApi.sendEmail(id));
     if (res !== null) {
-      toast.success(res.status === 'sent' ? 'Email envoyé avec succès' : `Statut de l’email : ${res.status}`);
+      toast.success(
+        res.status === 'sent'
+          ? 'Email envoyé avec succès'
+          : res.status === 'already_sent'
+            ? 'Cet email a déjà été envoyé'
+            : `Statut de l’email : ${res.status}`,
+      );
+      load();
+    }
+  };
+
+  const handleValidateEmail = async () => {
+    if (!id) return;
+    const res = await validateAsync.run(adminApi.validateEmail(id));
+    if (res !== null) {
+      toast.success('Brouillon validé. Vous pouvez maintenant l’envoyer.');
       load();
     }
   };
@@ -136,6 +152,15 @@ export default function ConversationDetailPage() {
 
         {/* Right panel */}
         <div className="space-y-4">
+          <div className="card p-4">
+            <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">
+              Satisfaction client
+            </h3>
+            <p className="text-lg font-semibold text-slate-700">
+              {conv.satisfactionScore === null ? 'Aucune évaluation' : `${conv.satisfactionScore} / 5`}
+            </p>
+          </div>
+
           {/* Sentiment indicator */}
           <div className="card p-4">
             <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Score de sentiment</h3>
@@ -207,6 +232,13 @@ export default function ConversationDetailPage() {
                   <p className="text-2xs text-slate-400 mb-0.5">Objet</p>
                   <p className="text-slate-700 font-medium text-xs">{conv.emailDraft.subject}</p>
                 </div>
+                <div className="p-3 bg-white/50 backdrop-blur-sm rounded-lg border border-white/60">
+                  <p className="text-2xs text-slate-400 mb-0.5">Destinataires</p>
+                  <p className="text-slate-700 text-xs">{conv.emailDraft.to.join(', ') || 'Aucun destinataire'}</p>
+                  {conv.emailDraft.cc.length > 0 && (
+                    <p className="mt-1 text-slate-500 text-xs">Cc : {conv.emailDraft.cc.join(', ')}</p>
+                  )}
+                </div>
                 <div className="p-3 bg-white/50 backdrop-blur-sm rounded-lg border border-white/60 max-h-36 overflow-y-auto">
                   <p className="text-2xs text-slate-400 mb-0.5">Corps</p>
                   <p className="text-slate-600 text-xs whitespace-pre-wrap">{conv.emailDraft.body}</p>
@@ -230,17 +262,33 @@ export default function ConversationDetailPage() {
                   <CheckCircle className="h-3.5 w-3.5" />
                   Envoyé le {formatDate(conv.emailDraft.sentAt)}
                 </div>
-              ) : (
+              ) : !conv.emailDraft.validated ? (
                 <button
-                  onClick={handleSendEmail}
-                  disabled={sendAsync.loading}
-                  className="btn-primary w-full mt-3 text-xs py-2"
+                  onClick={handleValidateEmail}
+                  disabled={validateAsync.loading}
+                  className="btn-secondary w-full mt-3 text-xs py-2"
                 >
-                  {sendAsync.loading
-                    ? <Spinner size="sm" className="text-white" />
-                    : <><Send className="h-3.5 w-3.5" /> Envoyer l'email</>
+                  {validateAsync.loading
+                    ? <Spinner size="sm" />
+                    : <><CheckCircle className="h-3.5 w-3.5" /> Valider le brouillon</>
                   }
                 </button>
+              ) : (
+                <>
+                  <p className="mt-3 text-xs text-sage-600">
+                    Brouillon validé{conv.emailDraft.validatedBy ? ` par ${conv.emailDraft.validatedBy}` : ''}.
+                  </p>
+                  <button
+                    onClick={handleSendEmail}
+                    disabled={sendAsync.loading}
+                    className="btn-primary w-full mt-2 text-xs py-2"
+                  >
+                    {sendAsync.loading
+                      ? <Spinner size="sm" className="text-white" />
+                      : <><Send className="h-3.5 w-3.5" /> Envoyer l'email</>
+                    }
+                  </button>
+                </>
               )}
             </div>
           )}

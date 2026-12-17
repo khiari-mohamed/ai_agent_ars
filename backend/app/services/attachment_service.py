@@ -123,6 +123,21 @@ def verify_upload_token(conversation_id: str, token: str | None) -> bool:
     return hmac.compare_digest(make_upload_token(conversation_id), token)
 
 
+def make_feedback_token(conversation_id: str) -> str:
+    mac = hmac.new(
+        settings.APP_SECRET_KEY.encode("utf-8"),
+        f"feedback:{conversation_id}".encode(),
+        hashlib.sha256,
+    )
+    return mac.hexdigest()
+
+
+def verify_feedback_token(conversation_id: str, token: str | None) -> bool:
+    if not token:
+        return False
+    return hmac.compare_digest(make_feedback_token(conversation_id), token)
+
+
 def request_over_limit(content_length: int | None) -> bool:
     if content_length is None:
         return False

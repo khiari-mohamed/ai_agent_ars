@@ -50,11 +50,25 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                 text("SELECT extname FROM pg_extension WHERE extname IN ('vector','pg_trgm')")
             )
         }
+        docs_without_chunks = (
+            await conn.execute(
+                text(
+                    "SELECT count(*) FROM knowledge_docs AS doc "
+                    "WHERE NOT EXISTS (SELECT 1 FROM knowledge_chunks AS chunk "
+                    "WHERE chunk.doc_id = doc.id)"
+                )
+            )
+        ).scalar_one()
     missing = {"vector", "pg_trgm"} - installed
     if missing:
         raise RuntimeError(
             f"Extensions PostgreSQL manquantes: {sorted(missing)}. "
             "Lancez `alembic upgrade head` sur une base pgvector/pgvector:pg16."
+        )
+    if docs_without_chunks:
+        raise RuntimeError(
+            "La base de connaissances contient des documents sans chunks indexés. "
+            "Lancez `python -m scripts.reindex_knowledge_docs` avant le démarrage."
         )
     logger.info("database_connected")
 
@@ -100,7 +114,13 @@ app.add_middleware(
     allow_origins=settings.ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Upload-Token"],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "X-Request-ID",
+        "X-Upload-Token",
+        "X-Feedback-Token",
+    ],
     expose_headers=["X-Request-ID"],
     max_age=600,
 )
@@ -179,6 +199,7 @@ from app.routers.admin_knowledge import router as admin_knowledge_router
 from app.routers.admin_audit import router as admin_audit_router
 from app.routers.admin_settings import router as admin_settings_router
 from app.routers import admin_attachments, attachments
+from app.routers.chat_feedback import router as chat_feedback_router
 from app.routers.metrics_endpoint import router as metrics_router
 from app.routers.stt import router as stt_router
 from app.routers.tts import router as tts_router
@@ -201,6 +222,7 @@ app.include_router(admin_knowledge_router, prefix="/api")
 app.include_router(admin_audit_router, prefix="/api")
 app.include_router(admin_settings_router, prefix="/api")
 app.include_router(attachments.router, prefix="/api")
+app.include_router(chat_feedback_router, prefix="/api")
 app.include_router(admin_attachments.router, prefix="/api")
 
 logger.info("app_ready", routes=len(app.routes))

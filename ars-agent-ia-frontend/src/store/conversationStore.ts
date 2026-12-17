@@ -19,6 +19,7 @@ interface ConversationState {
   sentimentLabel: SentimentLabel | null;
   ticketId: string | null;
   closedReason: ClosedReason | null;
+  satisfactionScore: number | null;
 
   setConversationId: (id: string | null) => void;
   addMessage: (message: Message) => void;
@@ -28,6 +29,7 @@ interface ConversationState {
   setAgentTyping: (typing: boolean) => void;
   setSentiment: (score: number, label: SentimentLabel) => void;
   setTicketId: (ticketId: string | null) => void;
+  setSatisfactionScore: (score: number) => void;
   finish: (reason: ClosedReason) => void;
   reset: () => void;
 }
@@ -43,6 +45,7 @@ const initialState = {
   sentimentLabel: null,
   ticketId: null,
   closedReason: null,
+  satisfactionScore: null,
 };
 
 export const useConversationStore = create<ConversationState>((set) => ({
@@ -68,6 +71,7 @@ export const useConversationStore = create<ConversationState>((set) => ({
   setSentiment: (sentimentScore, sentimentLabel) => set({ sentimentScore, sentimentLabel }),
 
   setTicketId: (ticketId) => set({ ticketId }),
+  setSatisfactionScore: (satisfactionScore) => set({ satisfactionScore }),
 
   finish: (reason) =>
     set({

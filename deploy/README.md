@@ -27,9 +27,22 @@ Confirm called-number formats and the authorized test slot before live calls.
   model files rather than preserve Hugging Face's Windows cache links.
 - Production settings require non-example `APP_SECRET_KEY` and `JWT_SECRET_KEY`
   values of at least 32 characters. Keep deploy/.env out of archives and Git.
+- Staging and production reject debug mode, wildcard origins, placeholder or
+  missing LLM/DigiHealth/CRM/SMS credentials, and mock integration URLs at
+  startup. Keep `LLM_FALLBACK=none` unless ARS authorizes the secondary provider.
 - Do not copy the development `backend/.env` unchanged to production. Create a
   server-specific `deploy/.env`, rotate credentials as needed, and keep only
   approved production provider keys there.
+- Generated email drafts require explicit approval in the admin console before
+  sending. Configure `SMTP_ALLOWED_RECIPIENTS` as a comma-separated allowlist;
+  leaving it empty disables email approval and delivery.
+- Browser WebSocket requests must use an origin listed in `ALLOWED_ORIGINS`.
+  New chat/voice connections are limited by `WS_MAX_CONNECTIONS_PER_MINUTE`
+  per source IP; configure trusted proxy handling so the backend sees the real
+  client address without trusting arbitrary forwarded headers.
+- Customer satisfaction is collected as an explicit 1–5 rating after a browser
+  conversation closes. Dashboard averages use submitted ratings only; no rating
+  is shown as unavailable rather than inferred from sentiment.
 
 ## Build-time outbound hosts
 
@@ -69,12 +82,33 @@ remains disabled unless separately authorized.
    On the server, extract the archive to `/opt/ars/hf/bge-m3` (create the
    directory first). This keeps the Python model load independent of Hugging
    Face cache symlinks and network access.
-3. Validate Docker/Asterisk startup on the target Ubuntu host, then verify
+3. Before migration, inspect the database revision and knowledge-base counts.
+   The modified migration 003 will not run again on a database that already
+   records that revision. If it has not been applied, start PostgreSQL and run:
+
+   ```sh
+   docker compose -f docker-compose.prod.yml run --rm backend alembic upgrade head
+   docker compose -f docker-compose.prod.yml run --rm backend python -m scripts.reindex_knowledge_docs
+   docker compose -f docker-compose.prod.yml run --rm backend python -m app.cli create-admin --email admin@ars.tn
+   ```
+
+   Migration 003 preserves document rows and copies original chunk text/vectors
+   to `knowledge_chunks_legacy`; the reindex command rebuilds the active BGE-M3
+   chunks. Keep that rollback copy until the new index is verified and the
+   database backup-retention period has passed. Do not start the backend if
+   reindexing fails. The admin command prompts for the password and prints the
+   TOTP provisioning URI once; store it in an authenticator before closing the
+   terminal.
+
+   If migration 003 is already recorded and `knowledge_chunks_legacy` is absent,
+   the earlier destructive migration may have deleted the documents. Restore a
+   pre-migration database dump or ingest the original ARS JSONL source before
+   going live. Reindexing cannot reconstruct source text no longer in the DB.
+4. Validate Docker/Asterisk startup on the target Ubuntu host, then verify
    `/ready`, SIP endpoint matching, call-meta storage, RTP routing, and an
    authorized end-to-end call.
-4. Apply inbound firewall rules for the confirmed CUCM/CUBE addresses and the
+5. Apply inbound firewall rules for the confirmed CUCM/CUBE addresses and the
    approved administrator network. Never open SIP/RTP broadly for the pilot.
 
-The current host does not have a running Docker engine, so a PostgreSQL dump,
-container build, Asterisk runtime validation, and server transfer have not been
-performed here.
+The deployment image build, target-host startup, Asterisk runtime validation,
+and server transfer must still be completed on the authorized deployment host.

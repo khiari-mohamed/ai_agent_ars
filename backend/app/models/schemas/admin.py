@@ -14,7 +14,7 @@ class DashboardStatsSchema(BaseModel):
     avg_response_time_ms: float | None = None
     avg_sentiment_score: float
     tickets_open_count: int
-    satisfaction_score: float
+    satisfaction_score: float | None = None
 
 
 class VolumeDataPointSchema(BaseModel):

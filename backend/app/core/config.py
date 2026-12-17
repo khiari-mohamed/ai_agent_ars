@@ -135,6 +135,7 @@ class Settings(BaseSettings):
     VOICE_IDLE_TIMEOUT_SECONDS: int = Field(default=120, ge=10, le=900)
     VOICE_MAX_TURNS_PER_MINUTE: int = Field(default=12, ge=1, le=120)
     VOICE_TTS_CONCURRENCY: int = Field(default=3, ge=1, le=8)
+    WS_MAX_CONNECTIONS_PER_MINUTE: int = Field(default=30, ge=1, le=600)
 
     # ── Local telephony ──────────────────────────────────────────────────────
     TELEPHONY_ENABLED: bool = False
@@ -181,6 +182,8 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str = ""
     SMTP_FROM: str = "Agent IA ARS <agent-ia@ars.tn>"
     SMTP_TLS: bool = True
+    SMTP_TIMEOUT_SECONDS: float = Field(default=10.0, ge=1.0, le=60.0)
+    SMTP_ALLOWED_RECIPIENTS: str = ""
 
     # ── Celery ───────────────────────────────────────────────────────────────
     CELERY_BROKER_URL: str = "redis://localhost:6379/1"
@@ -235,15 +238,60 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _check_production_secrets(self) -> Self:
-        if self.APP_ENV != "production":
+        if self.APP_ENV == "development":
             return self
+
+        if self.APP_DEBUG:
+            raise ValueError("APP_DEBUG doit être désactivé hors développement")
+        if "*" in self.ALLOWED_ORIGINS:
+            raise ValueError("ALLOWED_ORIGINS ne peut pas contenir '*' hors développement")
+
         for name in ("APP_SECRET_KEY", "JWT_SECRET_KEY"):
             value: str = getattr(self, name)
             if len(value) < _SECRET_MIN_LENGTH or "CHANGE_ME" in value.upper():
                 raise ValueError(
                     f"{name} doit faire au moins {_SECRET_MIN_LENGTH} caractères "
-                    "et ne pas être une valeur d'exemple en production"
+                    "et ne pas être une valeur d'exemple hors développement"
                 )
+
+        required = [
+            f"LLM key for {self.LLM_PRIMARY}",
+            "DIGIHEALTH_CLIENT_ID",
+            "DIGIHEALTH_CLIENT_SECRET",
+            "CRM_API_KEY",
+            "SMS_GATEWAY_API_KEY",
+        ]
+        if self.LLM_FALLBACK != "none":
+            required.append(f"LLM key for {self.LLM_FALLBACK}")
+        values = {
+            "LLM key for claude": self.ANTHROPIC_API_KEY,
+            "LLM key for openai": self.OPENAI_API_KEY,
+            "DIGIHEALTH_CLIENT_ID": self.DIGIHEALTH_CLIENT_ID,
+            "DIGIHEALTH_CLIENT_SECRET": self.DIGIHEALTH_CLIENT_SECRET,
+            "CRM_API_KEY": self.CRM_API_KEY,
+            "SMS_GATEWAY_API_KEY": self.SMS_GATEWAY_API_KEY,
+        }
+        missing = [
+            name
+            for name in required
+            if not values[name] or "CHANGE_ME" in values[name].upper()
+        ]
+        if self.LLM_FALLBACK != "none" and self.LLM_FALLBACK == self.LLM_PRIMARY:
+            missing.append("LLM_FALLBACK (must differ from LLM_PRIMARY)")
+        for name, url in (
+            ("DIGIHEALTH_BASE_URL", self.DIGIHEALTH_BASE_URL),
+            ("CRM_BASE_URL", self.CRM_BASE_URL),
+            ("SMS_GATEWAY_URL", self.SMS_GATEWAY_URL),
+        ):
+            if not url.strip() or "mock." in url.casefold():
+                missing.append(name)
+        if self.TELEPHONY_ENABLED and not self.TELEPHONY_META_KEY:
+            missing.append("TELEPHONY_META_KEY")
+        if missing:
+            raise ValueError(
+                "Configuration hors développement incomplète ou utilisant un mock: "
+                + ", ".join(missing)
+            )
         return self
 
     @property

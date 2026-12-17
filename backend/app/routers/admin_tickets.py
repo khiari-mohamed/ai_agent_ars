@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.audit import audit
+from app.db.repositories.audit_repo import AuditRepository
 from app.db.repositories.ticket_repo import TicketRepository
 from app.db.session import get_db
 from app.models.schemas.ticket import TicketListResponse, TicketSchema, TicketUpdateSchema
@@ -47,8 +49,9 @@ async def list_tickets(
 async def update_ticket(
     ticket_id: uuid.UUID,
     payload: TicketUpdateSchema,
+    request: Request,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ) -> TicketSchema:
     repo = TicketRepository(db)
     update_data = payload.model_dump(exclude_none=True)
@@ -58,4 +61,17 @@ async def update_ticket(
         ticket = await repo.update(ticket_id, update_data)
     except NotFoundError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    await AuditRepository(db).write(
+        audit.build_event(
+            event_type="TICKET_UPDATED",
+            actor_type="AGENT_HUMAIN",
+            actor_id=str(current_user.id),
+            action="update_ticket",
+            resource=f"ticket:{ticket_id}",
+            result="SUCCESS",
+            ip_address=request.client.host if request.client else "unknown",
+            conversation_id=ticket.conversation_id,
+            details={"fields": sorted(update_data)},
+        )
+    )
     return TicketSchema.model_validate(ticket)

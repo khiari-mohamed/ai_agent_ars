@@ -4,6 +4,11 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AuthenticationError, AuthLockoutError
+from app.core.cache import (
+    clear_auth_attempts,
+    increment_auth_attempts,
+    is_locked_out,
+)
 from app.db.repositories.user_repo import UserRepository
 from app.db.repositories.audit_repo import AuditRepository
 from app.db.session import get_db
@@ -21,13 +26,18 @@ async def login(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> AdminTokenResponse:
-    ip = request.headers.get("X-Forwarded-For", request.client.host if request.client else "0.0.0.0")
+    ip = request.client.host if request.client else "unknown"
     user_repo = UserRepository(db)
     audit_repo = AuditRepository(db)
     service = AuthService(user_repo)
+    attempt_key = f"admin-ip:{ip}"
 
     try:
+        locked, remaining = await is_locked_out(attempt_key)
+        if locked:
+            raise AuthLockoutError(remaining)
         result = await service.login(payload.email, payload.password, payload.totp_code, ip)
+        await clear_auth_attempts(attempt_key)
         await audit_repo.write(audit.build_event(
             event_type="ADMIN_LOGIN",
             actor_type="AGENT_HUMAIN",
@@ -39,6 +49,7 @@ async def login(
         ))
         return result
     except AuthLockoutError as exc:
+        await increment_auth_attempts(attempt_key)
         await audit_repo.write(audit.build_event(
             event_type="AUTH_LOCKOUT",
             actor_type="AGENT_HUMAIN",
@@ -48,11 +59,13 @@ async def login(
             result="FAILURE",
             ip_address=ip,
         ))
+        await db.commit()
         raise HTTPException(
             status_code=status.HTTP_423_LOCKED,
             detail={"code": "AUTH_LOCKOUT", "message": exc.message},
         ) from exc
     except AuthenticationError as exc:
+        await increment_auth_attempts(attempt_key)
         await audit_repo.write(audit.build_event(
             event_type="AUTH_FAILURE",
             actor_type="AGENT_HUMAIN",
@@ -62,6 +75,7 @@ async def login(
             result="FAILURE",
             ip_address=ip,
         ))
+        await db.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"code": "AUTH_ERROR", "message": exc.message},

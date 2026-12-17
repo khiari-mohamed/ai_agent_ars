@@ -19,22 +19,19 @@ from app.models.schemas.user import (
     UserSchema,
     UserUpdateSchema,
 )
-from app.routers.dependencies import get_current_user, require_role
+from app.routers.dependencies import require_role
 
 router = APIRouter(prefix="/admin/users", tags=["admin-users"])
 
 
 def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("X-Forwarded-For")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "0.0.0.0"
+    return request.client.host if request.client else "unknown"
 
 
 @router.get("", response_model=list[UserSchema])
 async def list_users(
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    _: User = Depends(require_role("ADMIN")),
 ) -> list[UserSchema]:
     users = await UserRepository(db).list_all()
     return [UserSchema.model_validate(u) for u in users]

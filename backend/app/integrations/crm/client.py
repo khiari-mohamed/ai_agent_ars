@@ -71,6 +71,12 @@ class CRMMockClient(CRMClient):
 
 
 def get_crm_client() -> CRMClient:
-    if settings.CRM_API_KEY:
+    if (
+        settings.CRM_API_KEY
+        and "CHANGE_ME" not in settings.CRM_API_KEY.upper()
+        and "mock." not in settings.CRM_BASE_URL.casefold()
+    ):
         return CRMClient()
+    if settings.APP_ENV != "development":
+        raise RuntimeError("CRM credentials must be configured outside development")
     return CRMMockClient()

@@ -10,6 +10,8 @@ import orjson
 from fastapi import WebSocket, WebSocketDisconnect
 
 from app.core.audit import audit
+from app.core.cache import allow_websocket_connection
+from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.metrics import conversations_total
 from app.core.security import generate_session_id
@@ -22,11 +24,19 @@ _DB_LANGUAGE = {"fr": "fr", "tn": "ar-TN"}
 
 
 def client_ip(websocket: WebSocket) -> str:
-    # X-Forwarded-For is only trustworthy behind our own reverse proxy.
-    forwarded = websocket.headers.get("X-Forwarded-For", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
     return websocket.client.host if websocket.client else "0.0.0.0"  # noqa: S104
+
+
+async def accept_websocket(websocket: WebSocket) -> bool:
+    origin = websocket.headers.get("origin")
+    if origin is not None and origin not in settings.ALLOWED_ORIGINS:
+        await websocket.close(code=1008)
+        return False
+    if not await allow_websocket_connection(client_ip(websocket)):
+        await websocket.close(code=1013)
+        return False
+    await websocket.accept()
+    return True
 
 
 async def _write_audit(**event: Any) -> None:

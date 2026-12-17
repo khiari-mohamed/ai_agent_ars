@@ -24,7 +24,7 @@ export default function SentimentTrend({ data }: SentimentTrendProps) {
         <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} unit="%" />
         <ReferenceLine y={50} stroke="#e2e8f0" strokeDasharray="4 2" />
         <Tooltip
-          formatter={(v: number) => [`${v}%`, 'Satisfaction']}
+          formatter={(v: number) => [`${v}%`, 'Sentiment positif']}
           contentStyle={{
             background: 'rgba(255,255,255,0.85)',
             backdropFilter: 'blur(12px)',

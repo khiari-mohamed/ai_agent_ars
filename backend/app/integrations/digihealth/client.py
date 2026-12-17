@@ -167,6 +167,14 @@ class DigiHealthMockClient(DigiHealthClient):
 
 
 def get_digihealth_client() -> DigiHealthClient:
-    if settings.DIGIHEALTH_CLIENT_ID:
+    if (
+        settings.DIGIHEALTH_CLIENT_ID
+        and settings.DIGIHEALTH_CLIENT_SECRET
+        and "CHANGE_ME" not in settings.DIGIHEALTH_CLIENT_ID.upper()
+        and "CHANGE_ME" not in settings.DIGIHEALTH_CLIENT_SECRET.upper()
+        and "mock." not in settings.DIGIHEALTH_BASE_URL.casefold()
+    ):
         return DigiHealthClient()
+    if settings.APP_ENV != "development":
+        raise RuntimeError("DigiHealth credentials must be configured outside development")
     return DigiHealthMockClient()

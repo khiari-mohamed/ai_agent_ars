@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -63,6 +64,16 @@ async def delete_session(session_id: str) -> None:
 async def extend_session_ttl(session_id: str) -> None:
     r = await get_redis()
     await r.expire(f"session:{session_id}", settings.REDIS_SESSION_TTL_SECONDS)
+
+
+async def allow_websocket_connection(ip_address: str) -> bool:
+    """Apply a fixed-window connection limit without retaining raw IPs in Redis keys."""
+    digest = hashlib.sha256(ip_address.encode("utf-8")).hexdigest()
+    key = f"rate:ws:{digest}"
+    r = await get_redis()
+    await r.set(key, "0", ex=60, nx=True)
+    count: int = await r.incr(key)
+    return count <= settings.WS_MAX_CONNECTIONS_PER_MINUTE
 
 
 @asynccontextmanager

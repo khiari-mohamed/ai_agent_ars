@@ -23,8 +23,16 @@ describe('parseServerEvent', () => {
       type: 'session',
       conversationId: 'c1',
       uploadToken: null,
+      feedbackToken: null,
       inputFormats: ['webm'],
       outputFormat: 'mp3',
+    });
+  });
+
+  it('keeps the feedback token from the session event', () => {
+    expect(parseServerEvent(frame('session', { conversationId: 'c1', feedbackToken: 'signed-token' }))).toMatchObject({
+      type: 'session',
+      feedbackToken: 'signed-token',
     });
   });
 

@@ -9,7 +9,14 @@ from app.core.security import hash_password, create_access_token
 
 @pytest.mark.asyncio
 async def test_login_invalid_credentials(client: AsyncClient) -> None:
-    with patch("app.routers.admin_auth.UserRepository") as MockRepo:
+    with (
+        patch("app.routers.admin_auth.UserRepository") as MockRepo,
+        patch(
+            "app.routers.admin_auth.is_locked_out",
+            new=AsyncMock(return_value=(False, 0)),
+        ),
+        patch("app.routers.admin_auth.increment_auth_attempts", new=AsyncMock()),
+    ):
         instance = MockRepo.return_value
         instance.get_by_email = AsyncMock(return_value=None)
         resp = await client.post(

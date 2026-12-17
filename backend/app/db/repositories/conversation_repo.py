@@ -34,10 +34,17 @@ class ConversationRepository:
         await self.db.refresh(conv)
         return conv
 
-    async def get_by_id(self, conv_id: uuid.UUID, with_messages: bool = False) -> Conversation:
+    async def get_by_id(
+        self,
+        conv_id: uuid.UUID,
+        with_messages: bool = False,
+        for_update: bool = False,
+    ) -> Conversation:
         stmt = select(Conversation).where(Conversation.id == conv_id)
         if with_messages:
             stmt = stmt.options(selectinload(Conversation.messages))
+        if for_update:
+            stmt = stmt.with_for_update()
         result = await self.db.execute(stmt)
         conv = result.scalar_one_or_none()
         if conv is None:
@@ -105,6 +112,18 @@ class ConversationRepository:
             .where(Conversation.id == conv_id)
             .values(sentiment_score=score, sentiment_label=label)
         )
+
+    async def set_satisfaction(self, conv_id: uuid.UUID, score: int) -> bool:
+        result = await self.db.execute(
+            update(Conversation)
+            .where(
+                Conversation.id == conv_id,
+                Conversation.status != "ACTIVE",
+                Conversation.satisfaction_score.is_(None),
+            )
+            .values(satisfaction_score=score)
+        )
+        return result.rowcount == 1
 
     async def update_language(self, conv_id: uuid.UUID, language: str) -> None:
         await self.db.execute(
@@ -198,6 +217,7 @@ class ConversationRepository:
                 func.sum(case((Conversation.status == "RESOLVED", 1), else_=0)).label("resolved"),
                 func.sum(case((Conversation.status == "ESCALATED", 1), else_=0)).label("escalated"),
                 func.avg(Conversation.sentiment_score).label("avg_sentiment"),
+                func.avg(Conversation.satisfaction_score).label("avg_satisfaction"),
             ).where(Conversation.started_at >= today_start)
         )
         row = result.one()
@@ -210,4 +230,9 @@ class ConversationRepository:
             "resolution_rate": round((resolved / today_total * 100) if today_total > 0 else 0, 1),
             "escalation_rate": round((escalated / today_total * 100) if today_total > 0 else 0, 1),
             "avg_sentiment_score": float(row.avg_sentiment or 0.0),
+            "satisfaction_score": (
+                round(float(row.avg_satisfaction), 2)
+                if row.avg_satisfaction is not None
+                else None
+            ),
         }

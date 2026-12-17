@@ -33,6 +33,7 @@ export type ServerEvent =
       type: 'session';
       conversationId: string;
       uploadToken: string | null;
+      feedbackToken: string | null;
       inputFormats: string[];
       outputFormat: string | null;
     }
@@ -191,6 +192,7 @@ export function parseServerEvent(raw: string): ServerEvent | null {
         type: 'session',
         conversationId,
         uploadToken: strOrNull(d.uploadToken),
+        feedbackToken: strOrNull(d.feedbackToken),
         inputFormats: Array.isArray(d.inputFormats) ? d.inputFormats.filter((f): f is string => typeof f === 'string') : [],
         outputFormat: strOrNull(d.outputFormat),
       };

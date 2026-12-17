@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select, update
+from sqlalchemy import case, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.models.db.user import User
 from app.core.exceptions import NotFoundError
 
@@ -67,11 +68,20 @@ class UserRepository:
         )
 
     async def increment_failed_login(self, user_id: uuid.UUID) -> int:
-        user = await self.get_by_id(user_id)
-        new_count = user.failed_login_attempts + 1
-        values: dict = {"failed_login_attempts": new_count}
-        if new_count >= 5:
-            from datetime import timedelta
-            values["locked_until"] = datetime.now(timezone.utc) + timedelta(minutes=15)
-        await self.db.execute(update(User).where(User.id == user_id).values(**values))
-        return new_count
+        next_count = User.failed_login_attempts + 1
+        lockout_until = datetime.now(timezone.utc) + timedelta(
+            seconds=settings.AUTH_LOCKOUT_DURATION_SECONDS
+        )
+        result = await self.db.execute(
+            update(User)
+            .where(User.id == user_id)
+            .values(
+                failed_login_attempts=next_count,
+                locked_until=case(
+                    (next_count >= 5, lockout_until),
+                    else_=User.locked_until,
+                ),
+            )
+            .returning(User.failed_login_attempts)
+        )
+        return result.scalar_one()

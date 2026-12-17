@@ -40,7 +40,7 @@ async def dashboard_stats(
         avg_response_time_ms=None,
         avg_sentiment_score=stats["avg_sentiment_score"],
         tickets_open_count=open_tickets,
-        satisfaction_score=round(((stats["avg_sentiment_score"] + 1) / 2) * 5, 2),
+        satisfaction_score=stats["satisfaction_score"],
     )
 
 

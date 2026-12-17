@@ -87,6 +87,7 @@ function ChatSession({ transport, onTransportChange, onClose, onReset }: ChatSes
   const closedReason = useConversationStore((s) => s.closedReason);
   const sentimentScore = useConversationStore((s) => s.sentimentScore);
   const sentimentLabel = useConversationStore((s) => s.sentimentLabel);
+  const satisfactionScore = useConversationStore((s) => s.satisfactionScore);
 
   const {
     connect,
@@ -94,6 +95,7 @@ function ChatSession({ transport, onTransportChange, onClose, onReset }: ChatSes
     uploadTicketFile,
     listTicketFiles,
     deleteTicketFile,
+    submitSatisfaction,
     closeConversation,
     startRecording,
     stopRecording,
@@ -108,6 +110,8 @@ function ChatSession({ transport, onTransportChange, onClose, onReset }: ChatSes
   } = useWebSocket(transport);
   const [uploadItems, setUploadItems] = useState<ChatUploadItem[]>([]);
   const [isUploading, setIsUploading] = useState(false);
+  const [satisfactionSubmitting, setSatisfactionSubmitting] = useState(false);
+  const [satisfactionError, setSatisfactionError] = useState<string | null>(null);
   const uploadBatchActive = useRef(false);
   const uploadedCountRef = useRef(0);
   const uploadedIdsRef = useRef(new Set<string>());
@@ -464,6 +468,45 @@ function ChatSession({ transport, onTransportChange, onClose, onReset }: ChatSes
               {STRINGS.closed[closedReason ?? 'RESOLVED']}
             </span>
           </div>
+        )}
+
+        {isClosed && satisfactionScore === null && (
+          <div className="mx-auto mt-3 max-w-sm rounded-2xl border border-white/70 bg-white/70 p-4 text-center shadow-sm">
+            <p className="text-sm font-medium text-slate-700">Comment évaluez-vous cet échange ?</p>
+            <div className="mt-3 flex justify-center gap-2" role="group" aria-label="Note de satisfaction">
+              {[1, 2, 3, 4, 5].map((score) => (
+                <button
+                  key={score}
+                  type="button"
+                  disabled={satisfactionSubmitting}
+                  onClick={() => {
+                    setSatisfactionSubmitting(true);
+                    setSatisfactionError(null);
+                    void submitSatisfaction(score)
+                      .catch((error: unknown) => {
+                        setSatisfactionError(
+                          error instanceof Error ? error.message : 'Envoi de l’évaluation impossible.',
+                        );
+                      })
+                      .finally(() => setSatisfactionSubmitting(false));
+                  }}
+                  aria-label={`${score} sur 5`}
+                  className="h-9 w-9 rounded-full border border-slate-200 text-sm font-semibold text-slate-700 hover:border-[#d62121] hover:bg-red-50 disabled:opacity-50"
+                >
+                  {score}
+                </button>
+              ))}
+            </div>
+            {satisfactionError && (
+              <p role="alert" className="mt-2 text-xs text-red-600">{satisfactionError}</p>
+            )}
+          </div>
+        )}
+
+        {isClosed && satisfactionScore !== null && (
+          <p className="pt-3 text-center text-sm text-slate-600" role="status">
+            Merci pour votre évaluation.
+          </p>
         )}
       </div>
 

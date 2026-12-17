@@ -82,8 +82,8 @@ export default function DashboardPage() {
             iconColor="text-red-500"
           />
           <KPICard
-            title="Satisfaction client"
-            value={`${s.satisfactionScore.toFixed(1)} / 5`}
+            title="Satisfaction client (aujourd'hui)"
+            value={s.satisfactionScore === null ? '—' : `${s.satisfactionScore.toFixed(1)} / 5`}
             icon={Smile}
             iconColor="text-sage-600"
           />
@@ -107,7 +107,7 @@ export default function DashboardPage() {
         </div>
 
         <div className="card p-5">
-          <h2 className="text-sm font-semibold text-slate-700 mb-4">Satisfaction (7 jours)</h2>
+          <h2 className="text-sm font-semibold text-slate-700 mb-4">Sentiment moyen (7 jours)</h2>
           {sentAsync.data ? (
             <SentimentTrend data={sentAsync.data} />
           ) : sentAsync.loading ? (

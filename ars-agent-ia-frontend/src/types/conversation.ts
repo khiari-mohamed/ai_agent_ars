@@ -70,6 +70,7 @@ export interface Conversation {
   messages: Message[];
   sentimentScore: number; // -1 to 1
   sentimentLabel: SentimentLabel;
+  satisfactionScore: number | null;
   summary: ConversationSummary | null;
   emailDraft: EmailDraft | null;
   ticketId: string | null;

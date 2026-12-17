@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import pyotp
 from datetime import datetime, timezone
+
+import pyotp
 
 from app.core.config import settings
 from app.core.exceptions import AuthenticationError, AuthLockoutError
@@ -66,7 +67,6 @@ class AuthService:
     @staticmethod
     def _verify_totp(user: User, code: str) -> bool:
         if not user.totp_secret:
-            # Dev mode: accept any 6-digit code
-            return len(code) == 6 and code.isdigit()
+            return False
         totp = pyotp.TOTP(user.totp_secret, issuer=settings.TOTP_ISSUER)
         return totp.verify(code, valid_window=1)

@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, func
+from sqlalchemy import CheckConstraint, DateTime, Float, ForeignKey, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -13,6 +13,12 @@ from app.models.db.base import Base
 
 class Conversation(Base):
     __tablename__ = "conversations"
+    __table_args__ = (
+        CheckConstraint(
+            "satisfaction_score IS NULL OR satisfaction_score BETWEEN 1 AND 5",
+            name="ck_conversations_satisfaction_score_range",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     channel: Mapped[str] = mapped_column(String(20), nullable=False)
@@ -24,6 +30,7 @@ class Conversation(Base):
     language: Mapped[str] = mapped_column(String(10), nullable=False, default="fr")
     sentiment_score: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     sentiment_label: Mapped[str] = mapped_column(String(20), nullable=False, default="NEUTRE")
+    satisfaction_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
     summary: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     email_draft: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     ticket_id: Mapped[str | None] = mapped_column(String(100), nullable=True)

@@ -55,6 +55,12 @@ class SMSMockClient(SMSClient):
 
 
 def get_sms_client() -> SMSClient:
-    if settings.SMS_GATEWAY_API_KEY:
+    if (
+        settings.SMS_GATEWAY_API_KEY
+        and "CHANGE_ME" not in settings.SMS_GATEWAY_API_KEY.upper()
+        and "mock." not in settings.SMS_GATEWAY_URL.casefold()
+    ):
         return SMSClient()
+    if settings.APP_ENV != "development":
+        raise RuntimeError("SMS gateway credentials must be configured outside development")
     return SMSMockClient()

@@ -19,7 +19,7 @@ export interface DashboardStats {
   avgResponseTimeMs: number | null;
   avgSentimentScore: number;     // -1 to 1
   ticketsOpenCount: number;
-  satisfactionScore: number;     // 0-5
+  satisfactionScore: number | null; // 1-5, absent until a rating is submitted
 }
 
 export interface VolumeDataPoint {

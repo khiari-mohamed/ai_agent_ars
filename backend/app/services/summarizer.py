@@ -4,7 +4,14 @@ import json
 from datetime import datetime, timezone
 from typing import Any
 
+from pydantic import ValidationError
+
+from app.core.exceptions import LLMError
 from app.core.logging import get_logger
+from app.models.schemas.conversation import (
+    ConversationSummarySchema,
+    EmailDraftSchema,
+)
 from app.services.llm_service import get_llm_service
 
 logger = get_logger(__name__)
@@ -35,6 +42,51 @@ RETOURNE UNIQUEMENT un JSON valide avec cette structure exacte:
 }"""
 
 
+def _extract_json_object(raw: str) -> dict[str, Any]:
+    start = raw.find("{")
+    if start < 0:
+        raise ValueError("No JSON object in LLM summary response")
+    value, _ = json.JSONDecoder().raw_decode(raw[start:])
+    if not isinstance(value, dict):
+        raise ValueError("LLM summary response must be a JSON object")
+    return value
+
+
+def _parse_summary(
+    payload: dict[str, Any], session: dict[str, Any], result: str
+) -> dict[str, Any]:
+    summary = payload.get("summary")
+    if not isinstance(summary, dict):
+        raise ValueError("LLM summary response has no summary object")
+    normalized = {
+        **summary,
+        "assure_identifiant": session.get("assure_cin")
+        or session.get("assure_id")
+        or "Non communiqué",
+        "date_heure": datetime.now(timezone.utc),
+        "canal": session.get("channel", "CHAT_WEB"),
+        "resultat": result,
+        "ticket_reference": session.get("ticket_id"),
+        "sentiment_final": session.get("sentiment_label", "NEUTRE"),
+    }
+    return ConversationSummarySchema.model_validate(normalized).model_dump(mode="json")
+
+
+def _parse_email_draft(payload: dict[str, Any]) -> dict[str, Any]:
+    email = payload.get("email")
+    if not isinstance(email, dict):
+        raise ValueError("LLM summary response has no email object")
+    now = datetime.now(timezone.utc)
+    normalized = {
+        **email,
+        "generated_at": now,
+        "validated": False,
+        "validated_by": None,
+        "sent_at": None,
+    }
+    return EmailDraftSchema.model_validate(normalized).model_dump(mode="json")
+
+
 async def generate_summary_and_email(
     conversation_id: str,
     session: dict[str, Any],
@@ -43,7 +95,7 @@ async def generate_summary_and_email(
     """Generate structured summary and email draft, then persist to DB."""
     from app.db.session import AsyncSessionLocal
     from app.db.repositories.conversation_repo import ConversationRepository
-    import re, uuid
+    import uuid
 
     # Build transcript
     transcript = "\n".join(
@@ -61,6 +113,8 @@ TRANSCRIPT:
 {transcript}
 """
 
+    summary: dict[str, Any] | None = None
+    email: dict[str, Any] | None = None
     try:
         llm_result = await get_llm_service().complete(
             [{"role": "user", "content": context}],
@@ -68,44 +122,58 @@ TRANSCRIPT:
             temperature=0.2,
             max_tokens=1500,
         )
-        raw = llm_result.text
+        data = _extract_json_object(llm_result.text)
+    except LLMError as exc:
+        logger.error(
+            "summary_generation_failed",
+            error=type(exc).__name__,
+            conversation_id=conversation_id,
+        )
+        data = {}
+    except ValueError as exc:
+        logger.warning(
+            "summary_response_invalid",
+            error=str(exc),
+            conversation_id=conversation_id,
+        )
+        data = {}
 
-        # Extract JSON
-        match = re.search(r'\{.*\}', raw, re.DOTALL)
-        if not match:
-            raise ValueError("No JSON in LLM summary response")
+    if data:
+        try:
+            summary = _parse_summary(data, session, result)
+        except (ValidationError, ValueError) as exc:
+            logger.warning(
+                "summary_validation_failed",
+                error=type(exc).__name__,
+                conversation_id=conversation_id,
+            )
+        try:
+            email = _parse_email_draft(data)
+        except (ValidationError, ValueError) as exc:
+            logger.warning(
+                "email_draft_validation_failed",
+                error=type(exc).__name__,
+                conversation_id=conversation_id,
+            )
 
-        data: dict[str, Any] = json.loads(match.group())
-        summary = data.get("summary", {})
-        email = data.get("email", {})
+    async with AsyncSessionLocal() as db:
+        repo = ConversationRepository(db)
+        await repo.close(
+            conv_id=uuid.UUID(conversation_id),
+            status={"ESCALADE": "ESCALATED", "ABANDONNE": "ABANDONED"}.get(
+                result, "RESOLVED"
+            ),
+            escalation_reason=session.get("escalation_reason"),
+            summary=summary,
+            email_draft=email,
+            ticket_id=session.get("ticket_id"),
+        )
+        await db.commit()
 
-        # Add metadata
-        summary["date_heure"] = datetime.now(timezone.utc).isoformat()
-        email["generated_at"] = datetime.now(timezone.utc).isoformat()
-        email["validated"] = False
-
-        # Persist to DB
-        async with AsyncSessionLocal() as db:
-            repo = ConversationRepository(db)
-            try:
-                await repo.close(
-                    conv_id=uuid.UUID(conversation_id),
-                    status={"ESCALADE": "ESCALATED", "ABANDONNE": "ABANDONED"}.get(
-                        result, "RESOLVED"
-                    ),
-                    escalation_reason=session.get("escalation_reason"),
-                    summary=summary,
-                    email_draft=email,
-                    ticket_id=session.get("ticket_id"),
-                )
-                await db.commit()
-            except Exception as exc:
-                logger.error("summary_db_persist_failed", error=str(exc))
-                await db.rollback()
-
-        logger.info("summary_generated", conversation_id=conversation_id)
-        return {"summary": summary, "email": email}
-
-    except Exception as exc:
-        logger.error("summary_generation_failed", error=str(exc), conversation_id=conversation_id)
-        return {}
+    logger.info(
+        "conversation_post_process_completed",
+        conversation_id=conversation_id,
+        summary_available=summary is not None,
+        email_draft_available=email is not None,
+    )
+    return {"summary": summary, "email": email}

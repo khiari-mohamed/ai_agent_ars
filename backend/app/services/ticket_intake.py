@@ -11,7 +11,9 @@ from typing import Any
 from sqlalchemy import update
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.core.audit import audit
 from app.core.logging import get_logger
+from app.db.repositories.audit_repo import AuditRepository
 from app.db.repositories.ticket_repo import SavedTicket, TicketRepository
 from app.db.session import AsyncSessionLocal
 from app.models.db.conversation import Conversation
@@ -54,6 +56,20 @@ class TicketIntakeService:
                             update(Conversation)
                             .where(Conversation.id == conversation_uuid)
                             .values(**conversation_values)
+                        )
+                    if finalize and saved is not None:
+                        await AuditRepository(db).write(
+                            audit.build_event(
+                                event_type="TICKET_CREATED",
+                                actor_type="SYSTEM",
+                                actor_id=conversation_id,
+                                action="finalize_ticket_intake",
+                                resource=f"ticket:{saved.id}",
+                                result="SUCCESS",
+                                ip_address="unknown",
+                                conversation_id=conversation_id,
+                                details={"reference": saved.reference, "channel": channel},
+                            )
                         )
                     await db.commit()
                 break
