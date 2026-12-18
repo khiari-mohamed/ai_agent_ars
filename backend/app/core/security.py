@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -32,7 +33,7 @@ def create_access_token(
     role: str,
     extra: dict[str, Any] | None = None,
 ) -> str:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     expire = now + timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
     payload: dict[str, Any] = {
         "sub": str(subject),
@@ -43,7 +44,7 @@ def create_access_token(
     }
     if extra:
         payload.update(extra)
-    return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+    return str(jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM))
 
 
 def decode_access_token(token: str) -> dict[str, Any]:
@@ -67,9 +68,51 @@ def require_role(payload: dict[str, Any], *roles: str) -> None:
 
 # ── HMAC audit signature ─────────────────────────────────────────────────────
 
-def sign_audit_event(event_id: str, timestamp: str, event_type: str, details: str) -> str:
-    """Generate HMAC-SHA256 signature for an audit event (chain integrity)."""
-    message = f"{event_id}:{timestamp}:{event_type}:{details}"
+def sign_audit_event(
+    event_id: str,
+    timestamp: str,
+    event_type: str,
+    details: str,
+    *,
+    actor_type: str | None = None,
+    actor_id: str | None = None,
+    action: str | None = None,
+    resource: str | None = None,
+    result: str | None = None,
+    ip_address: str | None = None,
+    conversation_id: str | None = None,
+    previous_signature: str | None = None,
+) -> str:
+    """Generate an HMAC-SHA256 signature covering the audit event fields."""
+    if any(
+        value is not None
+        for value in (
+            actor_type,
+            actor_id,
+            action,
+            resource,
+            result,
+            ip_address,
+            conversation_id,
+        )
+    ):
+        payload = {
+            "event_id": event_id,
+            "timestamp": timestamp,
+            "event_type": event_type,
+            "actor_type": actor_type,
+            "actor_id": actor_id,
+            "action": action,
+            "resource": resource,
+            "result": result,
+            "ip_address": ip_address,
+            "conversation_id": conversation_id,
+            "details": details,
+            "previous_signature": previous_signature,
+        }
+        message = json.dumps(payload, sort_keys=True, ensure_ascii=False)
+    else:
+        message = f"{event_id}:{timestamp}:{event_type}:{details}"
     return hmac.new(
         key=settings.APP_SECRET_KEY.encode(),
         msg=message.encode(),

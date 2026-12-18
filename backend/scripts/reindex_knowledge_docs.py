@@ -94,7 +94,7 @@ async def _load_sources(session: AsyncSession) -> tuple[list[ChunkSource], int, 
     return sources, fallback_count, legacy_exists
 
 
-async def run(*, batch_size: int) -> int:
+async def run(*, batch_size: int, drop_legacy_backup: bool = False) -> int:
     embedder = get_embedding_service()
     await embedder.load()
     async with AsyncSessionLocal() as session:
@@ -147,12 +147,22 @@ async def run(*, batch_size: int) -> int:
         fallback_docs=fallback_count,
         legacy_backup_retained=legacy_exists,
     )
+    if drop_legacy_backup and legacy_exists:
+        async with AsyncSessionLocal() as session:
+            await session.execute(text("DROP TABLE knowledge_chunks_legacy"))
+            await session.commit()
+        logger.info("knowledge_legacy_backup_dropped")
     return 0
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Re-embed preserved ARS knowledge documents")
     parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument(
+        "--drop-legacy-backup",
+        action="store_true",
+        help="Drop the migration 003 rollback copy only after reindex verification",
+    )
     args = parser.parse_args()
     if args.batch_size < 1:
         logger.error("invalid_batch_size")
@@ -162,7 +172,10 @@ def main() -> None:
 
     async def _main() -> int:
         try:
-            return await run(batch_size=args.batch_size)
+            return await run(
+                batch_size=args.batch_size,
+                drop_legacy_backup=args.drop_legacy_backup,
+            )
         finally:
             embedder.close()
             await engine.dispose()

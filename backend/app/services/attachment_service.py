@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import os
 import re
+import time
 import unicodedata
 import uuid
 from dataclasses import dataclass
@@ -108,34 +109,73 @@ async def remove_file(path: Path) -> None:
         await asyncio.to_thread(path.unlink, missing_ok=True)
 
 
-def make_upload_token(conversation_id: str) -> str:
-    mac = hmac.new(
-        settings.APP_SECRET_KEY.encode("utf-8"),
-        f"upload:{conversation_id}".encode(),
-        hashlib.sha256,
+async def storage_usage_bytes() -> int:
+    root = storage_root()
+    if not root.exists():
+        return 0
+    return await asyncio.to_thread(
+        lambda: sum(
+            path.stat().st_size
+            for path in root.rglob("*")
+            if path.is_file()
+        )
     )
-    return mac.hexdigest()
+
+
+def _purpose_key(purpose: str) -> bytes:
+    return hashlib.sha256(
+        settings.APP_SECRET_KEY.encode("utf-8") + b"\0purpose:" + purpose.encode("utf-8")
+    ).digest()
+
+
+def _make_purpose_token(purpose: str, conversation_id: str) -> str:
+    expires_at = int(time.time()) + max(settings.REDIS_SESSION_TTL_SECONDS, 300)
+    payload = f"{purpose}:{conversation_id}:{expires_at}"
+    signature = hmac.new(
+        _purpose_key(purpose),
+        payload.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    return f"{expires_at}.{signature}"
+
+
+def _verify_purpose_token(
+    purpose: str,
+    conversation_id: str,
+    token: str | None,
+) -> bool:
+    if not token:
+        return False
+    try:
+        expires_text, signature = token.split(".", 1)
+        expires_at = int(expires_text)
+    except (ValueError, AttributeError):
+        return False
+    if expires_at < int(time.time()):
+        return False
+    payload = f"{purpose}:{conversation_id}:{expires_at}"
+    expected = hmac.new(
+        _purpose_key(purpose),
+        payload.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    return hmac.compare_digest(signature, expected)
+
+
+def make_upload_token(conversation_id: str) -> str:
+    return _make_purpose_token("upload", conversation_id)
 
 
 def verify_upload_token(conversation_id: str, token: str | None) -> bool:
-    if not token:
-        return False
-    return hmac.compare_digest(make_upload_token(conversation_id), token)
+    return _verify_purpose_token("upload", conversation_id, token)
 
 
 def make_feedback_token(conversation_id: str) -> str:
-    mac = hmac.new(
-        settings.APP_SECRET_KEY.encode("utf-8"),
-        f"feedback:{conversation_id}".encode(),
-        hashlib.sha256,
-    )
-    return mac.hexdigest()
+    return _make_purpose_token("feedback", conversation_id)
 
 
 def verify_feedback_token(conversation_id: str, token: str | None) -> bool:
-    if not token:
-        return False
-    return hmac.compare_digest(make_feedback_token(conversation_id), token)
+    return _verify_purpose_token("feedback", conversation_id, token)
 
 
 def request_over_limit(content_length: int | None) -> bool:

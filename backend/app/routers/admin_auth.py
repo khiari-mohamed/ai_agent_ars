@@ -1,21 +1,20 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import AuthenticationError, AuthLockoutError
+from app.core.audit import audit
 from app.core.cache import (
     clear_auth_attempts,
     increment_auth_attempts,
     is_locked_out,
 )
-from app.db.repositories.user_repo import UserRepository
+from app.core.exceptions import AuthenticationError, AuthLockoutError
 from app.db.repositories.audit_repo import AuditRepository
+from app.db.repositories.user_repo import UserRepository
 from app.db.session import get_db
-from app.core.audit import audit
 from app.models.schemas.user import AdminLoginSchema, AdminTokenResponse
 from app.services.auth_service import AuthService
-from fastapi import HTTPException, status
 
 router = APIRouter(prefix="/admin/auth", tags=["admin-auth"])
 
@@ -31,13 +30,18 @@ async def login(
     audit_repo = AuditRepository(db)
     service = AuthService(user_repo)
     attempt_key = f"admin-ip:{ip}"
+    account_key = f"admin-account:{payload.email.lower()}"
 
     try:
-        locked, remaining = await is_locked_out(attempt_key)
+        ip_locked, ip_remaining = await is_locked_out(attempt_key)
+        account_locked, account_remaining = await is_locked_out(account_key)
+        locked = ip_locked or account_locked
+        remaining = account_remaining if account_locked else ip_remaining
         if locked:
             raise AuthLockoutError(remaining)
         result = await service.login(payload.email, payload.password, payload.totp_code, ip)
         await clear_auth_attempts(attempt_key)
+        await clear_auth_attempts(account_key)
         await audit_repo.write(audit.build_event(
             event_type="ADMIN_LOGIN",
             actor_type="AGENT_HUMAIN",
@@ -50,6 +54,7 @@ async def login(
         return result
     except AuthLockoutError as exc:
         await increment_auth_attempts(attempt_key)
+        await increment_auth_attempts(account_key)
         await audit_repo.write(audit.build_event(
             event_type="AUTH_LOCKOUT",
             actor_type="AGENT_HUMAIN",
@@ -66,6 +71,7 @@ async def login(
         ) from exc
     except AuthenticationError as exc:
         await increment_auth_attempts(attempt_key)
+        await increment_auth_attempts(account_key)
         await audit_repo.write(audit.build_event(
             event_type="AUTH_FAILURE",
             actor_type="AGENT_HUMAIN",

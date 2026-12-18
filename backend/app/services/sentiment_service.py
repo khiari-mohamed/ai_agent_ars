@@ -5,6 +5,7 @@ import re
 from typing import Any
 
 from app.core.logging import get_logger
+from app.core.privacy import redact_pii
 from app.services.llm_service import get_llm_service
 
 logger = get_logger(__name__)
@@ -23,9 +24,10 @@ async def analyze_sentiment(text: str) -> dict[str, Any]:
     """Fast-model sentiment. Never raises; neutral on any failure."""
     if not text.strip():
         return dict(_NEUTRAL)
+    safe_text = redact_pii(text)
     try:
         response = await get_llm_service().complete(
-            [{"role": "user", "content": text[:1000]}],
+            [{"role": "user", "content": safe_text[:1000]}],
             system=_SYSTEM,
             temperature=0.0,
             max_tokens=60,

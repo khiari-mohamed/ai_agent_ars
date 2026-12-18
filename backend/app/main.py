@@ -5,7 +5,8 @@ from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 
 import sentry_sdk
-from fastapi import FastAPI, Request, Response
+import structlog
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import ORJSONResponse
@@ -28,6 +29,30 @@ if settings.SENTRY_DSN:
     )
 
 
+async def _stale_conversation_sweeper() -> None:
+    import asyncio
+
+    from app.db.repositories.conversation_repo import ConversationRepository
+    from app.db.session import AsyncSessionLocal
+    from app.core.metrics import conversations_active
+
+    while True:
+        await asyncio.sleep(300)
+        try:
+            async with AsyncSessionLocal() as db:
+                repo = ConversationRepository(db)
+                closed = await repo.close_stale(
+                    stale_after_seconds=settings.REDIS_SESSION_TTL_SECONDS
+                )
+                active = await repo.count_active()
+                await db.commit()
+                conversations_active.set(active)
+                if closed:
+                    logger.warning("stale_conversations_closed", count=closed)
+        except Exception as exc:
+            logger.error("stale_conversation_sweep_failed", error=str(exc))
+
+
 # ── Lifespan ──────────────────────────────────────────────────────────────────
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
@@ -40,6 +65,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     from app.services.stt_service import get_stt_service
     from app.services.tts_service import get_tts_service
     from app.telephony.service import start_telephony, stop_telephony
+    from app.services.orchestrator import drain_background
 
     # Schema is owned by Alembic. Fail fast if the DB is unreachable or unmigrated.
     async with engine.connect() as conn:
@@ -81,11 +107,19 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         await stt_service.load()
 
     app.state.telephony = None
+    import asyncio
+
+    sweeper_task: asyncio.Task[None] | None = None
     try:
         app.state.telephony = await start_telephony()
+        sweeper_task = asyncio.create_task(_stale_conversation_sweeper())
         yield
     finally:
         try:
+            if sweeper_task is not None:
+                sweeper_task.cancel()
+                await asyncio.gather(sweeper_task, return_exceptions=True)
+            await drain_background(timeout=10.0)
             await stop_telephony(getattr(app.state, "telephony", None))
         finally:
             embedder.close()
@@ -144,7 +178,6 @@ async def add_security_headers(request: Request, call_next: object) -> Response:
 @app.middleware("http")
 async def request_context(request: Request, call_next: object) -> Response:
     import uuid
-    import structlog
     request_id = request.headers.get("X-Request-ID", str(uuid.uuid4()))
     structlog.contextvars.clear_contextvars()
     structlog.contextvars.bind_contextvars(request_id=request_id)
@@ -163,8 +196,6 @@ async def request_context(request: Request, call_next: object) -> Response:
 
 
 # ── Global exception handlers ─────────────────────────────────────────────────
-from fastapi import HTTPException
-from fastapi.exception_handlers import http_exception_handler
 from app.core.exceptions import AppError
 
 
@@ -174,7 +205,37 @@ async def app_error_handler(request: Request, exc: AppError) -> ORJSONResponse:
         logger.error("app_error", code=exc.code, error=exc.message, path=request.url.path)
     return ORJSONResponse(
         status_code=exc.status_code,
-        content={"code": exc.code, "message": exc.message},
+        content={
+            "code": exc.code,
+            "message": exc.message,
+            "requestId": structlog.contextvars.get_contextvars().get("request_id"),
+        },
+    )
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler_normalized(
+    request: Request, exc: HTTPException
+) -> ORJSONResponse:
+    detail = exc.detail if isinstance(exc.detail, dict) else {}
+    code = str(detail.get("code") or "HTTP_ERROR")
+    message = str(detail.get("message") or exc.detail)
+    if exc.status_code == 401:
+        code = "AUTHENTICATION_ERROR"
+    elif exc.status_code == 403:
+        code = "AUTHORIZATION_ERROR"
+    elif exc.status_code == 404:
+        code = "NOT_FOUND"
+    elif exc.status_code == 422:
+        code = "VALIDATION_ERROR"
+    return ORJSONResponse(
+        status_code=exc.status_code,
+        content={
+            "code": code,
+            "message": message,
+            "requestId": structlog.contextvars.get_contextvars().get("request_id"),
+        },
+        headers=exc.headers,
     )
 
 
@@ -183,7 +244,11 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> ORJSO
     logger.error("unhandled_exception", error=str(exc), path=request.url.path, exc_info=True)
     return ORJSONResponse(
         status_code=500,
-        content={"code": "INTERNAL_ERROR", "message": "Une erreur interne est survenue"},
+        content={
+            "code": "INTERNAL_ERROR",
+            "message": "Une erreur interne est survenue",
+            "requestId": structlog.contextvars.get_contextvars().get("request_id"),
+        },
     )
 
 

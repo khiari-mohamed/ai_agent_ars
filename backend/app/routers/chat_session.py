@@ -10,10 +10,14 @@ import orjson
 from fastapi import WebSocket, WebSocketDisconnect
 
 from app.core.audit import audit
-from app.core.cache import allow_websocket_connection
+from app.core.cache import (
+    acquire_conversation_slot,
+    allow_websocket_connection,
+)
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.core.metrics import conversations_total
+from app.core.metrics import conversation_persistence_failures, conversations_total
+from app.core.privacy import redact_pii
 from app.core.security import generate_session_id
 from app.db.repositories.audit_repo import AuditRepository
 from app.db.repositories.conversation_repo import ConversationRepository
@@ -24,7 +28,9 @@ _DB_LANGUAGE = {"fr": "fr", "tn": "ar-TN"}
 
 
 def client_ip(websocket: WebSocket) -> str:
-    return websocket.client.host if websocket.client else "0.0.0.0"  # noqa: S104
+    if websocket.client:
+        return str(websocket.client.host)
+    return "0.0.0.0"  # noqa: S104
 
 
 async def accept_websocket(websocket: WebSocket) -> bool:
@@ -35,6 +41,10 @@ async def accept_websocket(websocket: WebSocket) -> bool:
     if not await allow_websocket_connection(client_ip(websocket)):
         await websocket.close(code=1013)
         return False
+    if not await acquire_conversation_slot():
+        await websocket.close(code=1013)
+        return False
+    websocket.scope["conversation_slot_acquired"] = True
     await websocket.accept()
     return True
 
@@ -45,6 +55,7 @@ async def _write_audit(**event: Any) -> None:
             await AuditRepository(db).write(audit.build_event(**event))
             await db.commit()
     except Exception as exc:
+        conversation_persistence_failures.labels(operation="persist_turn").inc()
         logger.error("audit_write_failed", error=str(exc), event_type=event.get("event_type"))
 
 
@@ -132,8 +143,8 @@ class ConversationWebSocketSession:
                 repo = ConversationRepository(db)
                 conversation_id = uuid.UUID(self.conversation_id)
                 if user_text is not None:
-                    await repo.add_message(conversation_id, "user", user_text)
-                await repo.add_message(conversation_id, "assistant", result["text"])
+                    await repo.add_message(conversation_id, "user", redact_pii(user_text))
+                await repo.add_message(conversation_id, "assistant", redact_pii(result["text"]))
                 await repo.update_sentiment(
                     conversation_id, result["sentiment"]["score"], result["sentiment"]["label"]
                 )

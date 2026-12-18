@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import ValidationError
 
 from app.core.exceptions import LLMError
 from app.core.logging import get_logger
+from app.core.privacy import redact_pii
 from app.models.schemas.conversation import (
     ConversationSummarySchema,
     EmailDraftSchema,
@@ -63,7 +64,7 @@ def _parse_summary(
         "assure_identifiant": session.get("assure_cin")
         or session.get("assure_id")
         or "Non communiqué",
-        "date_heure": datetime.now(timezone.utc),
+        "date_heure": datetime.now(UTC),
         "canal": session.get("channel", "CHAT_WEB"),
         "resultat": result,
         "ticket_reference": session.get("ticket_id"),
@@ -76,7 +77,7 @@ def _parse_email_draft(payload: dict[str, Any]) -> dict[str, Any]:
     email = payload.get("email")
     if not isinstance(email, dict):
         raise ValueError("LLM summary response has no email object")
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     normalized = {
         **email,
         "generated_at": now,
@@ -93,13 +94,15 @@ async def generate_summary_and_email(
     result: str,
 ) -> dict[str, Any]:
     """Generate structured summary and email draft, then persist to DB."""
-    from app.db.session import AsyncSessionLocal
-    from app.db.repositories.conversation_repo import ConversationRepository
     import uuid
+
+    from app.db.repositories.conversation_repo import ConversationRepository
+    from app.db.session import AsyncSessionLocal
 
     # Build transcript
     transcript = "\n".join(
-        f"[{m['role'].upper()}]: {m['content']}" for m in session.get("transcript", [])
+        f"[{m['role'].upper()}]: {redact_pii(m['content'])}"
+        for m in session.get("transcript", [])
     )
 
     context = f"""

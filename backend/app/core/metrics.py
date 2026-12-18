@@ -37,6 +37,13 @@ conversations_escalated = Counter(
     registry=REGISTRY,
 )
 
+conversation_persistence_failures = Counter(
+    "ars_conversation_persistence_failures_total",
+    "Conversation turn persistence failures",
+    ["operation"],
+    registry=REGISTRY,
+)
+
 # LLM
 llm_request_duration = Histogram(
     "ars_llm_request_duration_seconds",
@@ -48,7 +55,7 @@ llm_request_duration = Histogram(
 llm_tokens_used = Counter(
     "ars_llm_tokens_total",
     "Total tokens consumed",
-    ["provider", "type"],  # type: input|output
+    ["provider", "type"],  # type values: input or output
     registry=REGISTRY,
 )
 llm_errors = Counter(

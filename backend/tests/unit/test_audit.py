@@ -25,6 +25,17 @@ def test_build_event_uses_datetime_and_signs_its_isoformat() -> None:
         event["timestamp"].isoformat(),
         event["event_type"],
         json.dumps(event["details"], default=str),
+        actor_type=event["actor_type"],
+        actor_id=event["actor_id"],
+        action=event["action"],
+        resource=event["resource"],
+        result=event["result"],
+        ip_address=event["ip_address"],
+        conversation_id=(
+            str(event["conversation_id"])
+            if event["conversation_id"] is not None
+            else None
+        ),
     )
     assert event["hmac_signature"] == expected_signature
 

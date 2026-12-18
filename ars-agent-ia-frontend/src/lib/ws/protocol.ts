@@ -45,6 +45,7 @@ export type ServerEvent =
   | { type: 'audio_start'; format: string; mediaType: string; chunks: number }
   | { type: 'audio_end'; ttsFirstMs: number; totalMs: number }
   | { type: 'error'; code: string; message: string }
+  | { type: 'session_expired'; reason: string }
   | { type: 'conversation_closed'; reason: string | null };
 
 export function newId(): string {
@@ -240,6 +241,8 @@ export function parseServerEvent(raw: string): ServerEvent | null {
       return { type: 'audio_end', ttsFirstMs: num(d.ttsFirstMs), totalMs: num(d.totalMs) };
     case 'error':
       return { type: 'error', code: str(d.code, 'ERROR'), message: str(d.message) };
+    case 'session_expired':
+      return { type: 'session_expired', reason: str(d.reason, 'idle_timeout') };
     case 'conversation_closed': {
       const reason = strOrNull(d.reason);
       return { type: 'conversation_closed', reason: reason && reason.length > 0 ? reason : null };

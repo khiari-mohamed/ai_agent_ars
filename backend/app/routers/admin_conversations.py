@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import ValidationError
@@ -9,11 +9,11 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import audit
+from app.core.exceptions import NotFoundError
 from app.core.logging import get_logger
 from app.db.repositories.audit_repo import AuditRepository
 from app.db.repositories.conversation_repo import ConversationRepository
 from app.db.session import get_db
-from app.core.exceptions import NotFoundError
 from app.models.db.conversation import Conversation
 from app.models.db.user import User
 from app.models.schemas.conversation import (
@@ -72,14 +72,31 @@ async def list_conversations(
 @router.get("/{conversation_id}", response_model=ConversationDetailSchema)
 async def get_conversation(
     conversation_id: uuid.UUID,
+    request: Request,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ) -> ConversationDetailSchema:
     repo = ConversationRepository(db)
     try:
         conv = await repo.get_by_id(conversation_id, with_messages=True)
     except NotFoundError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail={"code": "NOT_FOUND"})
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND"},
+        ) from None
+    await AuditRepository(db).write(
+        audit.build_event(
+            event_type="CONVERSATION_DETAIL_VIEWED",
+            actor_type="AGENT_HUMAIN",
+            actor_id=str(current_user.id),
+            action="view_conversation_detail",
+            resource=f"conversation:{conversation_id}",
+            result="SUCCESS",
+            ip_address=_client_ip(request),
+            conversation_id=conversation_id,
+        )
+    )
+    await db.commit()
     return ConversationDetailSchema.model_validate(conv)
 
 
@@ -95,7 +112,7 @@ async def validate_email_draft(
     try:
         conv = await repo.get_by_id(conversation_id, for_update=True)
     except NotFoundError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from None
 
     if not conv.email_draft:
         raise HTTPException(
@@ -162,7 +179,7 @@ async def send_conversation_email(
     try:
         conv = await repo.get_by_id(conversation_id, for_update=True)
     except NotFoundError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from None
 
     if not conv.email_draft:
         raise HTTPException(
@@ -206,7 +223,7 @@ async def send_conversation_email(
         ) from exc
 
     email_draft = dict(conv.email_draft)
-    email_draft["sent_at"] = datetime.now(timezone.utc).isoformat()
+    email_draft["sent_at"] = datetime.now(UTC).isoformat()
     await db.execute(
         update(Conversation)
         .where(Conversation.id == conversation_id)

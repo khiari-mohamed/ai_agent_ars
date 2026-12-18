@@ -23,12 +23,19 @@ def is_affirmative_confirmation(text: str) -> bool:
         for char in unicodedata.normalize("NFD", normalized)
         if unicodedata.category(char) != "Mn"
     )
+    if re.search(
+        r"\b(ma\s+fama\s+hata\s+ghalta|ey\s+ma\s+fama\s+hata\s+ghalta)\b",
+        normalized,
+    ):
+        return True
     tokens = re.findall(r"[^\W_]+", normalized)
     if not tokens or len(tokens) > _MAX_AFFIRMATION_TOKENS:
         return False
-    if re.search(r"\d{2,}", text):
-        return False
     if any(token in _NEGATIVE_TOKENS for token in tokens):
+        return False
+    if all(token in _AFFIRMATIVE_TOKENS for token in tokens):
+        return True
+    if re.search(r"\d", text):
         return False
     return any(token in _AFFIRMATIVE_TOKENS for token in tokens)
 
@@ -43,6 +50,16 @@ def mark_ticket_confirmation(session: dict[str, Any], text: str) -> None:
         and is_affirmative_confirmation(text)
     ):
         confirmation["affirmed_turn"] = session["user_turns"]
+
+
+def set_structured_ticket_action(session: dict[str, Any], action: str) -> None:
+    confirmation = session.get("ticket_confirm")
+    if action == "confirm" and confirmation:
+        confirmation["affirmed_turn"] = session["user_turns"]
+        confirmation["method"] = "structured"
+    elif action == "correct" and confirmation:
+        confirmation["correcting"] = True
+        confirmation.pop("affirmed_turn", None)
 
 
 FIELD_ORDER = ("societe", "adherent_nom", "cin", "matricule", "numero_bs", "objet")
@@ -60,6 +77,19 @@ _AFFIRMATIVE_TOKENS = frozenset(
     {
         "oui",
         "ouais",
+        "c'est",
+        "bien",
+        "sure",
+        "sur",
+        "yes",
+        "validé",
+        "valide",
+        "tout",
+        "bon",
+        "bonne",
+        "aywa",
+        "iya",
+        "ie",
         "ok",
         "okay",
         "accord",
@@ -94,6 +124,8 @@ _AFFIRMATIVE_TOKENS = frozenset(
         "ايه",
         "إيه",
         "ايوه",
+        "iyah",
+        "iyya",
         "نعم",
         "باهي",
         "صحيح",
@@ -129,8 +161,6 @@ _NEGATIVE_TOKENS = frozenset(
         "ghalat",
         "ghalta",
         "8alet",
-        "ma",
-        "ama",
         "لا",
         "ما",
         "موش",
@@ -221,6 +251,24 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "type": "object",
             "properties": {"reason": {"type": "string"}},
             "required": ["reason"],
+        },
+    },
+    {
+        "name": "classify_ticket_action",
+        "description": (
+            "Classifie uniquement la réponse de l'assuré concernant la fiche ticket "
+            "comme confirm, correct ou unclear."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["confirm", "correct", "unclear"],
+                }
+            },
+            "required": ["action"],
+            "additionalProperties": False,
         },
     },
 ]
@@ -549,6 +597,12 @@ async def execute_tool(
                 inputs.get("reason", "AGENT_REQUESTED")
             )[:200]
             output = {"status": "transfer_initiated"}
+        elif name == "classify_ticket_action":
+            action = str(inputs.get("action", "unclear"))
+            if action not in ("confirm", "correct", "unclear"):
+                action = "unclear"
+            set_structured_ticket_action(ctx.session, action)
+            output = {"action": action}
         else:
             output = {"error": f"outil inconnu: {name}"}
     except Exception as exc:

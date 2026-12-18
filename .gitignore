@@ -89,3 +89,12 @@ backend/tts_test.mp3
 backend/sentences.txt
 backend/stt_dump.jsonl
 backend/stt_clips.csv
+.coverage
+coverage.xml
+*.dump
+dump-*.txt
+*handoff*.txt
+*handoff*.md
+reposhot*.txt
+ticket_dump*.txt
+claude_*handoff*

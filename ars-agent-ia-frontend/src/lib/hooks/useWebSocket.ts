@@ -209,6 +209,12 @@ export function useWebSocket(transport: Transport = 'chat') {
           if (event.code === 'TTS_ERROR') setVoiceError(STRINGS.ttsUnavailable);
           else addSystem(event.message || STRINGS.genericError);
           break;
+        case 'session_expired':
+          clearWatchdog();
+          store.finish('TIMEOUT');
+          addSystem('La session a expiré après une période d’inactivité.');
+          closeSocket();
+          break;
         case 'conversation_closed':
           clearWatchdog();
           store.finish(closedReasonFrom(event.reason));

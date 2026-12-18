@@ -1,16 +1,16 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.exceptions import NotFoundError
 from app.core.timezone import start_of_tunis_day_utc
 from app.models.db.conversation import Conversation, Message
-from app.core.exceptions import NotFoundError
 
 
 class ConversationRepository:
@@ -81,7 +81,7 @@ class ConversationRepository:
         if search:
             like = f"%{search}%"
             filters.append(
-                (Conversation.assure_cin.ilike(like)) |  # type: ignore[operator]
+                (Conversation.assure_cin.ilike(like)) |
                 (Conversation.assure_nom.ilike(like))
             )
         if date_from:
@@ -152,7 +152,7 @@ class ConversationRepository:
         email_draft: dict[str, Any] | None = None,
         ticket_id: str | None = None,
     ) -> None:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         values: dict[str, Any] = {
             "status": status,
             "ended_at": now,
@@ -173,6 +173,35 @@ class ConversationRepository:
         await self.db.execute(
             update(Conversation).where(Conversation.id == conv_id).values(**values)
         )
+
+    async def close_stale(
+        self,
+        *,
+        stale_after_seconds: int,
+    ) -> int:
+        """Close active conversations abandoned without a normal disconnect."""
+        threshold = datetime.now(UTC) - timedelta(seconds=stale_after_seconds)
+        result = await self.db.execute(
+            update(Conversation)
+            .where(
+                Conversation.status == "ACTIVE",
+                Conversation.started_at < threshold,
+            )
+            .values(
+                status="ABANDONED",
+                ended_at=datetime.now(UTC),
+                escalation_reason="STALE_SESSION",
+            )
+        )
+        return int(result.rowcount or 0)
+
+    async def count_active(self) -> int:
+        result = await self.db.execute(
+            select(func.count())
+            .select_from(Conversation)
+            .where(Conversation.status == "ACTIVE")
+        )
+        return int(result.scalar_one())
 
     async def increment_auth_attempts(self, conv_id: uuid.UUID) -> int:
         conv = await self.get_by_id(conv_id)

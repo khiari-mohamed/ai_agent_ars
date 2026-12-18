@@ -51,7 +51,7 @@ EXPOSE 8000
 
 # start-period covers the BGE-M3 load at startup.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=180s --retries=3 \
-    CMD curl -f http://localhost:8000/health || exit 1
+    CMD curl -f http://localhost:8000/ready || exit 1
 
 # One worker on purpose: each worker holds its own copy of the embedding model.
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", \

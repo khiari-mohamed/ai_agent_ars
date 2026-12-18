@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: ars_agent_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d ars_agent_test"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=20
+    env:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5433/ars_agent_test
+      TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5433/ars_agent_test
+      APP_SECRET_KEY: ci-app-secret-key-not-for-production-1234567890
+      JWT_SECRET_KEY: ci-jwt-secret-key-not-for-production-1234567890
+      REDIS_URL: redis://localhost:6379/0
+      EMBEDDING_PRELOAD: "false"
+      STT_PRELOAD: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+        working-directory: backend
+      - run: python -m alembic upgrade head
+        working-directory: backend
+      - run: ruff check app tests scripts alembic
+        working-directory: backend
+      - run: mypy app scripts
+        working-directory: backend
+      - run: pytest -q
+        working-directory: backend
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: ars-agent-ia-frontend/package-lock.json
+      - run: npm ci
+        working-directory: ars-agent-ia-frontend
+      - run: npm run lint
+        working-directory: ars-agent-ia-frontend
+      - run: npm test
+        working-directory: ars-agent-ia-frontend
+      - run: npm run build
+        working-directory: ars-agent-ia-frontend

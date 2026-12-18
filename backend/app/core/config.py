@@ -73,6 +73,9 @@ class Settings(BaseSettings):
     UPLOAD_DIR: str = "var/uploads"
     UPLOAD_MAX_BYTES: int = Field(default=5_000_000, ge=100_000, le=25_000_000)
     UPLOAD_MAX_FILES_PER_CONVERSATION: int = Field(default=5, ge=1, le=20)
+    UPLOAD_QUOTA_BYTES: int = Field(default=5_000_000_000, ge=1_000_000, le=100_000_000_000)
+    UPLOAD_RETENTION_DAYS: int = Field(default=30, ge=1, le=365)
+    ANONYMOUS_DAILY_TURN_LIMIT: int = Field(default=200, ge=10, le=10_000)
 
     # ── JWT ──────────────────────────────────────────────────────────────────
     JWT_SECRET_KEY: str
@@ -83,7 +86,7 @@ class Settings(BaseSettings):
     ANTHROPIC_API_KEY: str = ""
     OPENAI_API_KEY: str = ""
     LLM_PRIMARY: Literal["claude", "openai"] = "claude"
-    LLM_FALLBACK: Literal["claude", "openai", "none"] = "openai"
+    LLM_FALLBACK: Literal["claude", "openai", "none"] = "none"
     LLM_MODEL_CLAUDE: str = "claude-sonnet-5-5"
     LLM_MODEL_CLAUDE_FAST: str = "claude-haiku-5-5"  # sentiment / classification
     LLM_MODEL_OPENAI: str = "gpt-4o"
@@ -136,6 +139,9 @@ class Settings(BaseSettings):
     VOICE_MAX_TURNS_PER_MINUTE: int = Field(default=12, ge=1, le=120)
     VOICE_TTS_CONCURRENCY: int = Field(default=3, ge=1, le=8)
     WS_MAX_CONNECTIONS_PER_MINUTE: int = Field(default=30, ge=1, le=600)
+    GLOBAL_MAX_CONCURRENT_CONVERSATIONS: int = Field(default=20, ge=1, le=500)
+    CHAT_IDLE_TIMEOUT_SECONDS: int = Field(default=1800, ge=30, le=86400)
+    TURN_DEADLINE_SECONDS: float = Field(default=25.0, gt=0, le=120)
 
     # ── Local telephony ──────────────────────────────────────────────────────
     TELEPHONY_ENABLED: bool = False
@@ -256,20 +262,12 @@ class Settings(BaseSettings):
 
         required = [
             f"LLM key for {self.LLM_PRIMARY}",
-            "DIGIHEALTH_CLIENT_ID",
-            "DIGIHEALTH_CLIENT_SECRET",
-            "CRM_API_KEY",
-            "SMS_GATEWAY_API_KEY",
         ]
         if self.LLM_FALLBACK != "none":
             required.append(f"LLM key for {self.LLM_FALLBACK}")
         values = {
             "LLM key for claude": self.ANTHROPIC_API_KEY,
             "LLM key for openai": self.OPENAI_API_KEY,
-            "DIGIHEALTH_CLIENT_ID": self.DIGIHEALTH_CLIENT_ID,
-            "DIGIHEALTH_CLIENT_SECRET": self.DIGIHEALTH_CLIENT_SECRET,
-            "CRM_API_KEY": self.CRM_API_KEY,
-            "SMS_GATEWAY_API_KEY": self.SMS_GATEWAY_API_KEY,
         }
         missing = [
             name
@@ -278,15 +276,13 @@ class Settings(BaseSettings):
         ]
         if self.LLM_FALLBACK != "none" and self.LLM_FALLBACK == self.LLM_PRIMARY:
             missing.append("LLM_FALLBACK (must differ from LLM_PRIMARY)")
-        for name, url in (
-            ("DIGIHEALTH_BASE_URL", self.DIGIHEALTH_BASE_URL),
-            ("CRM_BASE_URL", self.CRM_BASE_URL),
-            ("SMS_GATEWAY_URL", self.SMS_GATEWAY_URL),
-        ):
-            if not url.strip() or "mock." in url.casefold():
-                missing.append(name)
         if self.TELEPHONY_ENABLED and not self.TELEPHONY_META_KEY:
             missing.append("TELEPHONY_META_KEY")
+        if self.TELEPHONY_ENABLED:
+            if not self.ELEVENLABS_API_KEY or "CHANGE_ME" in self.ELEVENLABS_API_KEY.upper():
+                missing.append("ELEVENLABS_API_KEY")
+            if not self.ELEVENLABS_VOICE_ID or "CHANGE_ME" in self.ELEVENLABS_VOICE_ID.upper():
+                missing.append("ELEVENLABS_VOICE_ID")
         if missing:
             raise ValueError(
                 "Configuration hors développement incomplète ou utilisant un mock: "

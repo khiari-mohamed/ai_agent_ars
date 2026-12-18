@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import time
+from datetime import UTC, datetime
 
 import pyotp
 
@@ -33,8 +34,8 @@ class AuthService:
             raise AuthenticationError("Identifiants invalides")
 
         # Check lockout
-        if user.locked_until and user.locked_until > datetime.now(timezone.utc):
-            remaining = int((user.locked_until - datetime.now(timezone.utc)).total_seconds())
+        if user.locked_until and user.locked_until > datetime.now(UTC):
+            remaining = int((user.locked_until - datetime.now(UTC)).total_seconds())
             auth_attempts.labels(result="lockout").inc()
             raise AuthLockoutError(remaining)
 
@@ -52,6 +53,11 @@ class AuthService:
             failed = await self.repo.increment_failed_login(user.id)
             auth_attempts.labels(result="failure").inc()
             raise AuthenticationError("Code TOTP invalide")
+
+        totp_step = int(time.time()) // 30
+        if not await self.repo.consume_totp_step(user.id, totp_step):
+            auth_attempts.labels(result="failure").inc()
+            raise AuthenticationError("Ce code TOTP a déjà été utilisé")
 
         # Success
         await self.repo.record_login(user.id)

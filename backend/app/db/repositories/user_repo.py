@@ -1,14 +1,14 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import case, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.models.db.user import User
 from app.core.exceptions import NotFoundError
+from app.models.db.user import User
 
 
 class UserRepository:
@@ -54,22 +54,35 @@ class UserRepository:
         return list(result.scalars().all())
 
     async def update(self, user_id: uuid.UUID, data: dict) -> User:  # type: ignore[type-arg]
-        data["updated_at"] = datetime.now(timezone.utc)
+        data["updated_at"] = datetime.now(UTC)
         await self.db.execute(update(User).where(User.id == user_id).values(**data))
         return await self.get_by_id(user_id)
 
     async def record_login(self, user_id: uuid.UUID) -> None:
         await self.db.execute(
             update(User).where(User.id == user_id).values(
-                last_login_at=datetime.now(timezone.utc),
+                last_login_at=datetime.now(UTC),
                 failed_login_attempts=0,
                 locked_until=None,
             )
         )
 
+    async def consume_totp_step(self, user_id: uuid.UUID, step: int) -> bool:
+        result = await self.db.execute(
+            update(User)
+            .where(
+                User.id == user_id,
+                (User.last_totp_step.is_(None))
+                | (User.last_totp_step < step),
+            )
+            .values(last_totp_step=step)
+            .returning(User.id)
+        )
+        return result.scalar_one_or_none() is not None
+
     async def increment_failed_login(self, user_id: uuid.UUID) -> int:
         next_count = User.failed_login_attempts + 1
-        lockout_until = datetime.now(timezone.utc) + timedelta(
+        lockout_until = datetime.now(UTC) + timedelta(
             seconds=settings.AUTH_LOCKOUT_DURATION_SECONDS
         )
         result = await self.db.execute(

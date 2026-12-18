@@ -14,10 +14,10 @@ from app.core.logging import get_logger
 
 logger = get_logger(__name__)
 
-_redis: aioredis.Redis | None = None
+_redis: aioredis.Redis[Any] | None = None
 
 
-async def get_redis() -> aioredis.Redis:
+async def get_redis() -> aioredis.Redis[Any]:
     global _redis
     if _redis is None:
         _redis = aioredis.from_url(
@@ -35,7 +35,7 @@ async def get_redis() -> aioredis.Redis:
 async def close_redis() -> None:
     global _redis
     if _redis:
-        await _redis.aclose()
+        await _redis.close()
         _redis = None
 
 
@@ -67,18 +67,65 @@ async def extend_session_ttl(session_id: str) -> None:
 
 
 async def allow_websocket_connection(ip_address: str) -> bool:
-    """Apply a fixed-window connection limit without retaining raw IPs in Redis keys."""
+    """Atomically apply a fixed-window connection limit without retaining raw IPs."""
     digest = hashlib.sha256(ip_address.encode("utf-8")).hexdigest()
     key = f"rate:ws:{digest}"
     r = await get_redis()
-    await r.set(key, "0", ex=60, nx=True)
-    count: int = await r.incr(key)
+    count = int(await r.eval(  # type: ignore[no-untyped-call]
+        "local c=redis.call('INCR',KEYS[1]); "
+        "if c==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end; "
+        "return c",
+        1,
+        key,
+        "60",
+    ))
     return count <= settings.WS_MAX_CONNECTIONS_PER_MINUTE
+
+
+async def acquire_conversation_slot() -> bool:
+    r = await get_redis()
+    count = int(await r.eval(  # type: ignore[no-untyped-call]
+        "local c=redis.call('INCR',KEYS[1]); "
+        "if c>tonumber(ARGV[1]) then redis.call('DECR',KEYS[1]); return 0 end; "
+        "return 1",
+        1,
+        "rate:conversations:global",
+        str(settings.GLOBAL_MAX_CONCURRENT_CONVERSATIONS),
+    ))
+    return bool(count)
+
+
+async def release_conversation_slot() -> None:
+    r = await get_redis()
+    await r.eval(  # type: ignore[no-untyped-call]
+        "local c=redis.call('GET',KEYS[1]); "
+        "if c and tonumber(c)>0 then redis.call('DECR',KEYS[1]) end",
+        1,
+        "rate:conversations:global",
+    )
+
+
+async def allow_anonymous_turn(ip_address: str) -> bool:
+    import time
+
+    digest = hashlib.sha256(ip_address.encode("utf-8")).hexdigest()
+    day = time.strftime("%Y%m%d", time.gmtime())
+    key = f"rate:anonymous-turn:{day}:{digest}"
+    r = await get_redis()
+    count = int(await r.eval(  # type: ignore[no-untyped-call]
+        "local c=redis.call('INCR',KEYS[1]); "
+        "if c==1 then redis.call('EXPIRE',KEYS[1],86400) end; "
+        "return c",
+        1,
+        key,
+        "86400",
+    ))
+    return count <= settings.ANONYMOUS_DAILY_TURN_LIMIT
 
 
 @asynccontextmanager
 async def session_lock(
-    session_id: str, timeout: int = 90, wait: float = 10.0
+    session_id: str, timeout: int = 300, wait: float = 30.0
 ) -> AsyncIterator[None]:
     """Serialises turns of one session. Raises RateLimitError if the previous
     turn is still running after `wait` seconds."""

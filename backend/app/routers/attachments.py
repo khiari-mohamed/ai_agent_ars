@@ -64,6 +64,12 @@ async def upload_attachment(
             "FILE_TOO_LARGE",
             f"Fichier trop volumineux ({settings.UPLOAD_MAX_BYTES // 1_000_000} Mo maximum)",
         )
+    if await svc.storage_usage_bytes() + settings.UPLOAD_MAX_BYTES > settings.UPLOAD_QUOTA_BYTES:
+        raise _error(
+            507,
+            "STORAGE_QUOTA",
+            "Quota de stockage des documents atteint",
+        )
 
     try:
         data = await svc.read_limited(file, settings.UPLOAD_MAX_BYTES)

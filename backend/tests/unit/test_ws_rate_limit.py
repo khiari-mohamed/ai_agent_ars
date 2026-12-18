@@ -24,6 +24,19 @@ class FakeRedis:
         self.values[key] += 1
         return self.values[key]
 
+    async def eval(
+        self,
+        _script: str,
+        _numkeys: int,
+        key: str,
+        _ttl: str,
+    ) -> int:
+        if key not in self.values:
+            self.values[key] = 0
+            self.expirations[key] = int(_ttl)
+        self.values[key] += 1
+        return self.values[key]
+
 
 @pytest.mark.asyncio
 async def test_websocket_connection_limit_is_per_ip_and_has_a_fixed_expiry(

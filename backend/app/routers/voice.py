@@ -4,6 +4,7 @@ from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from app.core.cache import release_conversation_slot
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.routers.chat_session import ConversationWebSocketSession, accept_websocket
@@ -61,7 +62,7 @@ class _EnvelopeSocket:
         await self._websocket.send_bytes(data)
 
 
-@router.websocket("/ws/voice")
+@router.websocket("/ws/voice")  # type: ignore[misc]
 async def websocket_voice(websocket: WebSocket) -> None:
     if not await accept_websocket(websocket):
         return
@@ -110,6 +111,8 @@ async def websocket_voice(websocket: WebSocket) -> None:
             {"code": "INTERNAL_ERROR", "message": "Une erreur interne est survenue"},
         )
     finally:
+        if websocket.scope.pop("conversation_slot_acquired", False):
+            await release_conversation_slot()
         if not finished:
             try:
                 await orchestrator.abandon()

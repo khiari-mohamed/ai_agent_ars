@@ -5,7 +5,6 @@ python-multipart==0.0.9
 
 # ASGI / WebSocket
 websockets==12.0
-python-socketio==5.11.3
 
 # Database (PostgreSQL only)
 sqlalchemy==2.0.31
@@ -34,7 +33,6 @@ pyotp==2.9.0
 # AI / LLM (versions revisited in step 4 with llm_service)
 anthropic>=0.40,<1
 openai==1.37.0
-tiktoken==0.7.0
 
 # Embeddings (BGE-M3, local). torch is installed first in the Dockerfile
 # from the CPU or CUDA wheel index; locally just `pip install -r`.
@@ -49,23 +47,13 @@ faster-whisper>=1.1,<2
 pypdf==4.3.1
 python-docx==1.1.2
 
-# Async task queue
-celery==5.4.0
-kombu==5.3.7
-
 # Observability
 structlog==24.2.0
 prometheus-client==0.20.0
 sentry-sdk[fastapi]==2.9.0
-opentelemetry-sdk==1.25.0
-opentelemetry-instrumentation-fastapi==0.46b0
-opentelemetry-instrumentation-sqlalchemy==0.46b0
-opentelemetry-instrumentation-redis==0.46b0
-opentelemetry-exporter-otlp==1.25.0
 
 # Utilities
 python-dateutil==2.9.0
 tzdata
-uuid7==0.1.0
 orjson==3.10.6
 cryptography==42.0.8

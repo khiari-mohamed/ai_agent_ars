@@ -32,10 +32,18 @@ _SOCIAL = {
 _NOISE = {"test", "nul", "hein", "euh", "heu", "hmm", "hm", "ah", "oh", "aaa", "blabla", "mmm"}
 
 _HUMAN_REQUEST = re.compile(
-    r"\b(conseiller|conseillere|humain|superviseur|responsable|operateur|operatrice|standardiste)\b"
-    r"|\b(parler|passer|passez|mettez|transferer|transferez)\b.{0,20}\b(agent|personne|quelqu un|reel|vrai)\b"
-    r"|\b(nheb|n7eb|nhebb)\b.{0,25}\b(nahki|nehki|nkalem|nkallem|n7ki|nekalem)\b.{0,25}\b(m3a|ma3a)\b"
-    r"|مسوول|مسول|موظف|مستشار|مدير|بشري"
+    r"\b(parler|parle|puis.je.parler|vouloir.parler|contacter|joindre)\b"
+    r".{0,25}\b(un.conseiller|une.conseillere|un.humain|une.personne|un.agent|superviseur)\b"
+    r"|\b(conseiller|conseillere|superviseur|operateur|operatrice|standardiste)\b"
+    r".{0,25}\b(merci|s.il.vous.plait|svp|maintenant)\b"
+    r"|\\b(nheb|n7eb|nhebb|bech|bch)\\b.{0,25}"
+    r"\\b(nahki|nehki|nkalem|nkallem|n7ki|nekalem|ntelephoni)\\b.{0,25}"
+    r"\\b(wahed|wahad|personne|conseiller|agent|m3a|ma3a|direction)\\b"
+    r"|\\b(nheb|n7eb|nhebb)\\b.{0,15}\\b(nkalem|nkallem|nahki|nehki)\\b"
+    r".{0,15}\\b(wahed|wahad)\\b"
+    r"|\\b(get.me.a.human|human.agent|speak.to.a.person|talk.to.a.person|agent.now)\\b"
+    r"|ممكن.{0,20}(نحكي|نكلم).{0,20}(شخص|مسوول|مسول|موظف|مستشار)"
+    r"|نحب.{0,20}(نتكلم|نكلم).{0,20}(مسوول|مسول|موظف|مستشار|شخص)"
 )
 
 
@@ -53,7 +61,32 @@ def classify_utterance(text: str) -> UtteranceKind:
 def matches_human_request(text: str) -> bool:
     """Explicit request for a human. Phrase-level on purpose: a bare 'agent' or
     'personne' must NOT trigger it ('personne ne m'a répondu', 'agent IA')."""
-    return _HUMAN_REQUEST.search(normalize_for_search(text)) is not None
+    normalized = normalize_for_search(text)
+    if _HUMAN_REQUEST.search(normalized) is not None:
+        return True
+    darija_subject = re.search(
+        r"\b(nheb|n7eb|nhebb)\b.{0,20}"
+        r"\b(nkalem|nkallem|nahki|nehki)\b.{0,20}"
+        r"\b(wahed|wahad|personne|conseiller|agent|direction)\b",
+        normalized,
+    )
+    if darija_subject:
+        return True
+    if bool(
+        re.search(
+            r"\b(parler|contacter|joindre)\b.{0,20}"
+            r"\b(conseiller|agent|personne|humain)\b",
+            normalized,
+        )
+    ):
+        return True
+    if re.search(
+        r"\b(passez|passer|mettez|mettre)\b.{0,15}"
+        r"\b(responsable|conseiller)\b",
+        normalized,
+    ):
+        return True
+    return bool(re.search(r"(نحب|نريد).{0,12}(مسؤول|مسوول|موظف|مستشار|شخص)", text))
 
 
 _CHOICE_FR = re.compile(

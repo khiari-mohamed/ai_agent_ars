@@ -28,15 +28,18 @@ def _set_production_integrations(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(settings, name, value)
 
 
-def test_non_development_requires_real_integration_credentials(
+def test_non_development_does_not_require_obsolete_digihealth_or_sms(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _set_production_integrations(monkeypatch)
-    monkeypatch.setattr(settings, "CRM_API_KEY", "")
+    monkeypatch.setattr(settings, "DIGIHEALTH_CLIENT_ID", "")
+    monkeypatch.setattr(settings, "DIGIHEALTH_CLIENT_SECRET", "")
+    monkeypatch.setattr(settings, "DIGIHEALTH_BASE_URL", "https://mock.digihealth.local/v1")
+    monkeypatch.setattr(settings, "SMS_GATEWAY_API_KEY", "")
     monkeypatch.setattr(settings, "SMS_GATEWAY_URL", "https://mock.sms.local/send")
+    monkeypatch.setattr(settings, "CRM_API_KEY", "")
 
-    with pytest.raises(ValueError, match="CRM_API_KEY.*SMS_GATEWAY_URL"):
-        settings._check_production_secrets()
+    assert settings._check_production_secrets() is settings
 
 
 def test_non_development_rejects_debug_mode(monkeypatch: pytest.MonkeyPatch) -> None:

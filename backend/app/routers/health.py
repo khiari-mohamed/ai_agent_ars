@@ -52,13 +52,11 @@ async def _redis_ok() -> bool:
 
 @router.get("/health", response_model=HealthResponse, include_in_schema=False)
 async def health_check() -> HealthResponse:
-    """Liveness + dependency status. Always 200 so the container is not killed
-    because Redis/DB is briefly down; use /ready for traffic decisions."""
-    db_ok, redis_ok = await _database_ok(), await _redis_ok()
+    """Liveness only. Always reports process availability; use /ready for traffic."""
     return HealthResponse(
-        status="ok" if db_ok and redis_ok else "degraded",
-        database="ok" if db_ok else "error",
-        redis="ok" if redis_ok else "error",
+        status="ok",
+        database="not_checked",
+        redis="not_checked",
     )
 
 
