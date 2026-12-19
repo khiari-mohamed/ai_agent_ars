@@ -332,6 +332,21 @@ export function useWebSocket(transport: Transport = 'chat') {
     [addSystem, armWatchdog, transport],
   );
 
+  const sendTicketAction = useCallback(
+    (action: 'confirm' | 'correct'): boolean => {
+      const ws = wsRef.current;
+      const store = useConversationStore.getState();
+      if (transport !== 'chat') return false;
+      if (!ws || ws.readyState !== WebSocket.OPEN || !sessionReadyRef.current) return false;
+      if (store.status !== 'ACTIVE' || store.isAgentTyping) return false;
+      store.setAgentTyping(true);
+      armWatchdog();
+      ws.send(clientMessage.ticketAction(action));
+      return true;
+    },
+    [armWatchdog, transport],
+  );
+
   const uploadTicketFile = useCallback(
     async (file: File): Promise<TicketDocument> => {
       const store = useConversationStore.getState();
@@ -507,6 +522,7 @@ export function useWebSocket(transport: Transport = 'chat') {
     disconnect,
     restart,
     sendMessage,
+    sendTicketAction,
     uploadTicketFile,
     listTicketFiles,
     deleteTicketFile,

@@ -94,6 +94,8 @@ export function buildWsUrl(
 
 export const clientMessage = {
   text: (content: string): string => JSON.stringify({ type: 'message', content }),
+  ticketAction: (action: 'confirm' | 'correct'): string =>
+    JSON.stringify({ type: 'ticket_action', action }),
   close: (): string => JSON.stringify({ type: 'close' }),
   audioStart: (format: AudioInputFormat): string => JSON.stringify({ type: 'audio_start', format }),
   endOfSpeech: (): string => JSON.stringify({ type: 'end_of_speech' }),

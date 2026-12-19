@@ -6,6 +6,7 @@ from typing import Any
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     DateTime,
     ForeignKey,
     Identity,
@@ -60,6 +61,10 @@ class Ticket(Base):
     language: Mapped[str | None] = mapped_column(String(10), nullable=True)
     email_draft: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     assigned_to: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    callback_requested: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    callback_status: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    callback_phone: Mapped[str | None] = mapped_column(String(21), nullable=True)
+    urgency: Mapped[str] = mapped_column(String(10), nullable=False, default="MEDIUM")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

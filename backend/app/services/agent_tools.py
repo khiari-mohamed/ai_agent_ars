@@ -28,6 +28,16 @@ def is_affirmative_confirmation(text: str) -> bool:
         normalized,
     ):
         return True
+    if re.search(
+        r"\b(?:c'est\s+bon|bien\s+s(?:u|û)r|tout\s+est\s+bon|oui\s+c'est\s+correct)\b",
+        normalized,
+    ):
+        return True
+    if re.search(
+        r"\b(?:corrig|chang|modif|ajout|rectif|sur|mais|erreur|faux|pas)\w*\b",
+        normalized,
+    ):
+        return False
     tokens = re.findall(r"[^\W_]+", normalized)
     if not tokens or len(tokens) > _MAX_AFFIRMATION_TOKENS:
         return False
@@ -78,15 +88,9 @@ _AFFIRMATIVE_TOKENS = frozenset(
         "oui",
         "ouais",
         "c'est",
-        "bien",
-        "sure",
-        "sur",
         "yes",
         "validé",
         "valide",
-        "tout",
-        "bon",
-        "bonne",
         "aywa",
         "iya",
         "ie",

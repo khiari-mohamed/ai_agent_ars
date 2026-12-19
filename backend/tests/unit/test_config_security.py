@@ -14,6 +14,7 @@ def _set_production_integrations(monkeypatch: pytest.MonkeyPatch) -> None:
         "LLM_PRIMARY": "claude",
         "LLM_FALLBACK": "none",
         "ANTHROPIC_API_KEY": "anthropic-live-key",
+        "REDIS_PASSWORD": "redis-production-secret",
         "DIGIHEALTH_CLIENT_ID": "digi-client",
         "DIGIHEALTH_CLIENT_SECRET": "digi-secret",
         "DIGIHEALTH_BASE_URL": "https://digihealth.example/api",

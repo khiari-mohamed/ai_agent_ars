@@ -25,6 +25,7 @@ from app.services.agent_tools import (
     execute_tool,
     mark_ticket_confirmation,
     missing_fields,
+    set_structured_ticket_action,
 )
 from app.services.darija_script import (
     DEFAULT_SCRIPT,
@@ -60,6 +61,7 @@ from app.services.utterance_filter import (
     UtteranceKind,
     classify_utterance,
     detect_language_choice,
+    detect_urgency,
     matches_human_request,
 )
 
@@ -220,6 +222,64 @@ class Orchestrator:
             await delete_session(self.session_id)
             return self._result(GOODBYE[language], session)
 
+    async def ticket_action(self, action: str) -> dict[str, Any]:
+        """Signed/structured ticket confirm or correction action for browser UI."""
+        async with session_lock(self.session_id):
+            session = await self._load()
+            session["user_turns"] += 1
+            set_structured_ticket_action(session, action)
+            language = session["language"] or "fr"
+            if action == "correct":
+                session["ticket_confirm"] = {
+                    "turn": session["user_turns"],
+                    "method": "structured",
+                    "correcting": True,
+                }
+                await self._save(session)
+                reply = (
+                    Reply(
+                        "fr",
+                        "Indiquez l'information à corriger.",
+                        "Indiquez l'information à corriger.",
+                    )
+                    if language == "fr"
+                    else Reply(
+                        "tn",
+                        "9olli chnoua l-ma3louma lezm tet-sallah.",
+                        "قُلّي شنوّة المعلومة لازمة تتصلّح.",
+                    )
+                )
+                return self._result(reply, session)
+            ctx = ToolContext(
+                session=session,
+                conversation_id=self.conversation_id,
+                rag=self._rag,
+                intake=self._intake,
+                caller_phone=self.caller_phone,
+            )
+            output, _ = await execute_tool("submit_ticket", {}, ctx)
+            if output.get("success"):
+                await self._save(session)
+                return self._result(
+                    Reply(
+                        language,
+                        f"Votre réclamation est enregistrée. Référence {output['reference']}."
+                        if language == "fr"
+                        else f"تسجّلت الشكاية. رقمها {output['reference']}.",
+                        f"Votre réclamation est enregistrée. Référence {output['reference']}."
+                        if language == "fr"
+                        else f"تسجّلت الشكاية. رقمها {output['reference']}.",
+                    ),
+                    session,
+                )
+            reply = Reply(
+                language,
+                "La confirmation n'est pas encore valide. Vérifiez la fiche.",
+                "La confirmation n'est pas encore valide. Vérifiez la fiche.",
+            )
+            await self._save(session)
+            return self._result(reply, session)
+
     async def abandon(self) -> None:
         """Client disconnected without closing."""
         async with session_lock(self.session_id):
@@ -248,6 +308,11 @@ class Orchestrator:
         text = " ".join(user_text.replace("\x00", " ").split())[
             : settings.CONVERSATION_MAX_INPUT_CHARS
         ]
+        if detect_urgency(text):
+            session["urgency"] = "URGENT"
+            ticket_draft = dict(session.get("ticket_draft") or {})
+            ticket_draft["urgency"] = "URGENT"
+            session["ticket_draft"] = ticket_draft or None
         session["user_turns"] += 1
         mark_ticket_confirmation(session, text)
         session["state"] = ConvState.ACTIVE.value
@@ -318,10 +383,19 @@ class Orchestrator:
                 conversation_id=self.conversation_id,
                 timeout=settings.TURN_DEADLINE_SECONDS,
             )
-            return await self._escalate(
+            reply = TECHNICAL[language]
+            session["transcript"].append(
+                {
+                    "role": "assistant",
+                    "content": reply.display_text,
+                    "language": language,
+                }
+            )
+            await self._save(session)
+            return self._result(
+                reply,
                 session,
-                TECHNICAL[language],
-                "TURN_TIMEOUT",
+                sentiment={"score": 0.0, "label": "NEUTRE"},
             )
         except Exception:
             sentiment_task.cancel()
@@ -406,7 +480,13 @@ class Orchestrator:
             messages.append({"role": "assistant", "content": response.assistant_blocks})
             results = []
             for call in response.tool_calls:
-                output, is_error = await execute_tool(call.name, call.input, ctx)
+                if call.name in ("update_ticket_info", "submit_ticket"):
+                    output_task = asyncio.create_task(
+                        execute_tool(call.name, call.input, ctx)
+                    )
+                    output, is_error = await asyncio.shield(output_task)
+                else:
+                    output, is_error = await execute_tool(call.name, call.input, ctx)
                 tool_names.append(call.name)
                 results.append((call.id, output, is_error))
             messages.append(tool_results_message(results))
@@ -681,6 +761,10 @@ class Orchestrator:
             draft_to_save = dict(draft)
             if self.caller_phone and not draft_to_save.get("telephone"):
                 draft_to_save["telephone"] = self.caller_phone
+            if self.channel == "VOIP":
+                draft_to_save["callback_requested"] = True
+                draft_to_save["callback_status"] = "PENDING"
+                draft_to_save["callback_phone"] = self.caller_phone
             await self._intake.save(
                 self.conversation_id,
                 draft_to_save,

@@ -32,18 +32,10 @@ _SOCIAL = {
 _NOISE = {"test", "nul", "hein", "euh", "heu", "hmm", "hm", "ah", "oh", "aaa", "blabla", "mmm"}
 
 _HUMAN_REQUEST = re.compile(
-    r"\b(parler|parle|puis.je.parler|vouloir.parler|contacter|joindre)\b"
-    r".{0,25}\b(un.conseiller|une.conseillere|un.humain|une.personne|un.agent|superviseur)\b"
-    r"|\b(conseiller|conseillere|superviseur|operateur|operatrice|standardiste)\b"
-    r".{0,25}\b(merci|s.il.vous.plait|svp|maintenant)\b"
-    r"|\\b(nheb|n7eb|nhebb|bech|bch)\\b.{0,25}"
-    r"\\b(nahki|nehki|nkalem|nkallem|n7ki|nekalem|ntelephoni)\\b.{0,25}"
-    r"\\b(wahed|wahad|personne|conseiller|agent|m3a|ma3a|direction)\\b"
-    r"|\\b(nheb|n7eb|nhebb)\\b.{0,15}\\b(nkalem|nkallem|nahki|nehki)\\b"
-    r".{0,15}\\b(wahed|wahad)\\b"
-    r"|\\b(get.me.a.human|human.agent|speak.to.a.person|talk.to.a.person|agent.now)\\b"
-    r"|ممكن.{0,20}(نحكي|نكلم).{0,20}(شخص|مسوول|مسول|موظف|مستشار)"
-    r"|نحب.{0,20}(نتكلم|نكلم).{0,20}(مسوول|مسول|موظف|مستشار|شخص)"
+    r"\b(?:je\s+)?(?:veux|voudrais|besoin\s+d(?:'|e\s)?(?:un|une)?\s*)"
+    r"(?:parler\s+(?:a|avec|de)\s*)?"
+    r"(?:conseiller|agent|humain|personne|superviseur)\b",
+    re.IGNORECASE,
 )
 
 
@@ -58,11 +50,65 @@ def classify_utterance(text: str) -> UtteranceKind:
     return UtteranceKind.CONTENT
 
 
+def detect_urgency(text: str) -> bool:
+    """Detect unmistakable urgent or sensitive escalation language."""
+    normalized = normalize_for_search(text)
+    urgent = (
+        r"\b(?:urgence|urgent|danger|grave|douleur\s+forte|immediat|maintenant)\b"
+        r"|\b(?:nheb\s+mosaaada|sos|en\s+danger|risque)\b"
+    )
+    return re.search(urgent, normalized, re.IGNORECASE) is not None
+
+
 def matches_human_request(text: str) -> bool:
     """Explicit request for a human. Phrase-level on purpose: a bare 'agent' or
     'personne' must NOT trigger it ('personne ne m'a répondu', 'agent IA')."""
     normalized = normalize_for_search(text)
+    if re.search(
+        r"\b(?:le|la|mon|ma)\s+(?:conseiller|agent|responsable)\b.{0,30}"
+        r"\b(?:a\s+dit|m(?:'|e)?\s+a\s+dit|de\s+ma\s+banque|de\s+la\s+banque)\b",
+        normalized,
+    ):
+        return False
     if _HUMAN_REQUEST.search(normalized) is not None:
+        return True
+    explicit_patterns = (
+        r"\bje\s+veux\s+(?:un\s+|une\s+)?(?:conseiller|agent|humain|personne)\b",
+        r"\bun\s+humain\s+svp\b",
+        r"\bpassez[- ]moi\s+(?:un\s+)?(?:agent|conseiller|responsable)\b",
+        r"\bje\s+voudrais\s+parler\s+(?:a|avec)\s+(?:quelqu'un|une\s+personne)\b",
+        r"\bje\s+voudrais\s+parler\s+(?:a|avec)\s+quelqu(?:'|-)?un\b",
+        r"\bparlez[- ]moi\s+(?:a|avec)\s+(?:une\s+)?(?:vraie\s+)?personne\b",
+        r"\bget\s+me\s+(?:a\s+)?human\b",
+        r"\b(?:speak|talk)\s+to\s+(?:a\s+)?person\b",
+        r"\bnheb\s+ntelephoni\s+l\s+direction\b",
+        r"\bbech\s+nkalem\s+wahed\s+men\s+l\s+agents\b",
+        r"\bbech\s+nkalem\s+wahed\b",
+        r"(?:نحب|نريد).{0,20}(نحكي|نكلم).{0,20}(انسان|شخص|مسوول|موظف)",
+        r"(?:نحب|نريد).{0,20}نتكلم.{0,20}(انسان|شخص|مسوول|موظف)",
+        r"ممكن.{0,20}(نحكي|نكلم).{0,20}شخص",
+    )
+    if any(
+        re.search(pattern, normalized) is not None
+        or re.search(pattern, text) is not None
+        for pattern in explicit_patterns
+    ):
+        return True
+    if (
+        re.search(
+        r"\b(?:je\s+(?:veux|voudrais)|j(?:'|e)?\s*voudrais)\s+"
+        r"(?:parler|contacter|joindre)\b.{0,30}"
+        r"\b(?:conseiller|humain|personne|quelqu(?:'|-)?\s*un|agent)\b",
+        normalized,
+        )
+        is not None
+        or re.search(
+            r"je\s+voudrais\s+parler.{0,30}(quelqu'un|une\s+personne|personne|agent|conseiller)",
+            text,
+            re.IGNORECASE,
+        )
+        is not None
+    ):
         return True
     darija_subject = re.search(
         r"\b(nheb|n7eb|nhebb)\b.{0,20}"

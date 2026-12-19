@@ -180,20 +180,43 @@ class ConversationRepository:
         stale_after_seconds: int,
     ) -> int:
         """Close active conversations abandoned without a normal disconnect."""
+        from app.core.cache import get_session
+
         threshold = datetime.now(UTC) - timedelta(seconds=stale_after_seconds)
         result = await self.db.execute(
-            update(Conversation)
-            .where(
-                Conversation.status == "ACTIVE",
-                Conversation.started_at < threshold,
+            select(
+                Conversation.id,
+                Conversation.session_id,
+                func.coalesce(
+                    func.max(Message.timestamp),
+                    Conversation.started_at,
+                ).label("last_activity"),
             )
-            .values(
-                status="ABANDONED",
-                ended_at=datetime.now(UTC),
-                escalation_reason="STALE_SESSION",
-            )
+            .outerjoin(Message, Message.conversation_id == Conversation.id)
+            .where(Conversation.status == "ACTIVE")
+            .group_by(Conversation.id, Conversation.session_id, Conversation.started_at)
         )
-        return int(result.rowcount or 0)
+        closed = 0
+        for conv_id, session_id, last_activity in result.all():
+            if last_activity >= threshold:
+                continue
+            redis_session = await get_session(session_id)
+            if redis_session is not None:
+                continue
+            update_result = await self.db.execute(
+                update(Conversation)
+                .where(
+                    Conversation.id == conv_id,
+                    Conversation.status == "ACTIVE",
+                )
+                .values(
+                    status="ABANDONED",
+                    ended_at=datetime.now(UTC),
+                    escalation_reason="STALE_SESSION",
+                )
+            )
+            closed += int(update_result.rowcount or 0)
+        return closed
 
     async def count_active(self) -> int:
         result = await self.db.execute(

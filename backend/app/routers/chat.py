@@ -84,6 +84,12 @@ async def websocket_chat(websocket: WebSocket) -> None:
                 await session.send("conversation_closed", {})
                 finished = True
                 break
+            if msg.type == "ticket_action":
+                result = await orch.ticket_action(msg.action or "unclear")
+                await session.persist_turn(None, result)
+                await session.send_reply(result)
+                if result["ticket_id"] or result["should_escalate"]:
+                    continue
 
             await session.send("typing", {"isTyping": True})
             try:
@@ -113,8 +119,6 @@ async def websocket_chat(websocket: WebSocket) -> None:
                 )
                 continue
             finally:
-                if websocket.scope.pop("conversation_slot_acquired", False):
-                    await release_conversation_slot()
                 await session.send("typing", {"isTyping": False})
 
             await session.persist_turn(msg.content, result)
@@ -136,6 +140,9 @@ async def websocket_chat(websocket: WebSocket) -> None:
             },
         )
     finally:
+        slot_id = websocket.scope.pop("conversation_slot_id", None)
+        if slot_id:
+            await release_conversation_slot(slot_id)
         if not finished:
             try:
                 await orch.abandon()

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import secrets
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -82,26 +84,32 @@ async def allow_websocket_connection(ip_address: str) -> bool:
     return count <= settings.WS_MAX_CONNECTIONS_PER_MINUTE
 
 
-async def acquire_conversation_slot() -> bool:
+async def acquire_conversation_slot(slot_id: str | None = None) -> tuple[str, bool]:
+    slot_id = slot_id or secrets.token_hex(16)
+    now = time.time()
+    expires = now + 7200
     r = await get_redis()
-    count = int(await r.eval(  # type: ignore[no-untyped-call]
-        "local c=redis.call('INCR',KEYS[1]); "
-        "if c>tonumber(ARGV[1]) then redis.call('DECR',KEYS[1]); return 0 end; "
-        "return 1",
+    acquired = int(await r.eval(  # type: ignore[no-untyped-call]
+        "redis.call('ZREMRANGEBYSCORE',KEYS[1],'-inf',ARGV[1]); "
+        "if redis.call('ZCARD',KEYS[1])>=tonumber(ARGV[3]) then return 0 end; "
+        "redis.call('ZADD',KEYS[1],ARGV[2],ARGV[4]); return 1",
         1,
         "rate:conversations:global",
+        str(now),
+        str(expires),
         str(settings.GLOBAL_MAX_CONCURRENT_CONVERSATIONS),
+        slot_id,
     ))
-    return bool(count)
+    return slot_id, bool(acquired)
 
 
-async def release_conversation_slot() -> None:
+async def release_conversation_slot(slot_id: str) -> None:
     r = await get_redis()
     await r.eval(  # type: ignore[no-untyped-call]
-        "local c=redis.call('GET',KEYS[1]); "
-        "if c and tonumber(c)>0 then redis.call('DECR',KEYS[1]) end",
+        "redis.call('ZREM',KEYS[1],ARGV[1])",
         1,
         "rate:conversations:global",
+        slot_id,
     )
 
 

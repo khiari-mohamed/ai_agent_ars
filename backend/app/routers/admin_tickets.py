@@ -26,6 +26,7 @@ async def list_tickets(
     priority: str | None = Query(default=None),
     category: str | None = Query(default=None),
     search: str | None = Query(default=None, max_length=100),
+    callback_status: str | None = Query(default=None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> TicketListResponse:
@@ -37,6 +38,7 @@ async def list_tickets(
         priority=priority,
         category=category,
         search=search,
+        callback_status=callback_status,
     )
     await AuditRepository(db).write(
         audit.build_event(

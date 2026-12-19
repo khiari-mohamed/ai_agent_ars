@@ -36,7 +36,9 @@ services:
     volumes:
       - redisdata:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_PASSWORD}\" ping"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in deploy/.env}
       interval: 5s
       timeout: 3s
       retries: 10
@@ -81,6 +83,7 @@ services:
         "uvicorn", "app.main:app",
         "--host", "127.0.0.1", "--port", "8000",
         "--workers", "1", "--loop", "uvloop", "--http", "httptools",
+        "--proxy-headers", "--forwarded-allow-ips=127.0.0.1",
         "--no-access-log",
       ]
     logging: *logging

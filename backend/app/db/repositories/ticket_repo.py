@@ -20,6 +20,10 @@ _INFO_TO_COLUMN = {
     "telephone": "assure_telephone",
     "matricule": "matricule",
     "numero_bs": "numero_bs",
+    "callback_phone": "callback_phone",
+    "urgency": "urgency",
+    "callback_requested": "callback_requested",
+    "callback_status": "callback_status",
 }
 
 
@@ -132,6 +136,7 @@ class TicketRepository:
         priority: str | None = None,
         category: str | None = None,
         search: str | None = None,
+        callback_status: str | None = None,
     ) -> tuple[list[Ticket], int]:
         statement = select(Ticket)
         count_statement = select(func.count()).select_from(Ticket)
@@ -156,6 +161,8 @@ class TicketRepository:
                     Ticket.numero_bs.ilike(like),
                 )
             )
+        if callback_status:
+            filters.append(Ticket.callback_status == callback_status)
 
         if filters:
             combined = and_(*filters)

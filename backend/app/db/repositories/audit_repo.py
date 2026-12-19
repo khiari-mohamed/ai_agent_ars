@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import sign_audit_event
@@ -18,6 +18,9 @@ class AuditRepository:
         """Append-only write. DB rules prevent UPDATE/DELETE."""
         previous_signature = None
         if hasattr(self.db, "execute"):
+            await self.db.execute(
+                text("SELECT pg_advisory_xact_lock(610918202, 1)")
+            )
             previous = await self.db.execute(
                 select(AuditEvent.hmac_signature)
                 .order_by(AuditEvent.timestamp.desc(), AuditEvent.id.desc())
@@ -69,14 +72,15 @@ class AuditRepository:
         return list(result.scalars().all()), total
 
     async def verify_chain(self, limit: int = 1000) -> bool:
-        """Verify HMACs and previous-signature links for the latest audit rows."""
+        """Verify the latest audit HMACs and previous-signature links."""
         result = await self.db.execute(
             select(AuditEvent)
-            .order_by(AuditEvent.timestamp.asc(), AuditEvent.id.asc())
+            .order_by(AuditEvent.timestamp.desc(), AuditEvent.id.desc())
             .limit(limit)
         )
+        events = list(reversed(result.scalars().all()))
         previous: str | None = None
-        for event in result.scalars().all():
+        for event in events:
             details = json.dumps(event.details or {}, default=str)
             expected = sign_audit_event(
                 str(event.id),

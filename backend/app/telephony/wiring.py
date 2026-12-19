@@ -8,10 +8,20 @@ from app.core.config import settings
 from app.core.logging import get_logger
 from app.routers.chat_session import ConversationWebSocketSession
 from app.services.orchestrator import Orchestrator
+from app.services.stt_service import get_stt_service
 from app.services.tts_service import get_tts_service, split_for_tts
-from app.telephony.handler import CallContext
+from app.telephony.handler import CallContext, PhoneCallHandler
 
 logger = get_logger(__name__)
+
+
+def create_phone_handler() -> PhoneCallHandler:
+    return PhoneCallHandler(
+        context_factory=build_context,
+        stt=get_stt_service(),
+        synth=phone_synth,
+        split=phone_split,
+    )
 
 
 async def build_context(call_id: str, meta: dict[str, Any]) -> CallContext:

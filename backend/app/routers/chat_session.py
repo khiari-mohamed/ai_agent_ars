@@ -41,10 +41,13 @@ async def accept_websocket(websocket: WebSocket) -> bool:
     if not await allow_websocket_connection(client_ip(websocket)):
         await websocket.close(code=1013)
         return False
-    if not await acquire_conversation_slot():
+    slot_id, acquired = await acquire_conversation_slot()
+    if not acquired:
         await websocket.close(code=1013)
         return False
-    websocket.scope["conversation_slot_acquired"] = True
+    scope = getattr(websocket, "scope", None)
+    if scope is not None:
+        scope["conversation_slot_id"] = slot_id
     await websocket.accept()
     return True
 

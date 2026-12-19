@@ -92,6 +92,7 @@ function ChatSession({ transport, onTransportChange, onClose, onReset }: ChatSes
   const {
     connect,
     sendMessage,
+    sendTicketAction,
     uploadTicketFile,
     listTicketFiles,
     deleteTicketFile,
@@ -436,7 +437,9 @@ function ChatSession({ transport, onTransportChange, onClose, onReset }: ChatSes
           <TicketCardView
             card={latestTicketMessage.ticketCard}
             language={latestTicketMessage.language === 'tn' || latestTicketMessage.language === 'ar-TN' ? 'tn' : 'fr'}
-            {...(transport === 'chat' ? { onSendMessage: sendMessage } : {})}
+            {...(transport === 'chat'
+              ? { onSendMessage: sendMessage, onTicketAction: sendTicketAction }
+              : {})}
             disabled={!isReady || isAgentTyping}
             compact={transport === 'voice'}
           />

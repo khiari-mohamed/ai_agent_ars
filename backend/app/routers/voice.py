@@ -111,8 +111,9 @@ async def websocket_voice(websocket: WebSocket) -> None:
             {"code": "INTERNAL_ERROR", "message": "Une erreur interne est survenue"},
         )
     finally:
-        if websocket.scope.pop("conversation_slot_acquired", False):
-            await release_conversation_slot()
+        slot_id = websocket.scope.pop("conversation_slot_id", None)
+        if slot_id:
+            await release_conversation_slot(slot_id)
         if not finished:
             try:
                 await orchestrator.abandon()

@@ -17,6 +17,7 @@ from app.db.repositories.audit_repo import AuditRepository
 from app.db.repositories.ticket_repo import SavedTicket, TicketRepository
 from app.db.session import AsyncSessionLocal
 from app.models.db.conversation import Conversation
+from app.services.notification_outbox import enqueue_notification
 
 logger = get_logger(__name__)
 _SAVE_ATTEMPTS = 3
@@ -72,6 +73,37 @@ class TicketIntakeService:
                             )
                         )
                     await db.commit()
+                    if finalize and saved is not None:
+                        try:
+                            await enqueue_notification(
+                                kind="CRM_TICKET",
+                                ticket_id=saved.id,
+                                conversation_id=conversation_uuid,
+                                payload={
+                                    "reference": saved.reference,
+                                    "channel": channel,
+                                    "language": language,
+                                    "callback_requested": bool(info.get("callback_requested")),
+                                    "callback_phone": info.get("callback_phone"),
+                                    "urgency": info.get("urgency") or "MEDIUM",
+                                },
+                            )
+                            if info.get("telephone"):
+                                await enqueue_notification(
+                                    kind="SMS_TICKET_REFERENCE",
+                                    ticket_id=saved.id,
+                                    conversation_id=conversation_uuid,
+                                    payload={
+                                        "phone": info["telephone"],
+                                        "reference": saved.reference,
+                                    },
+                                )
+                        except Exception as exc:
+                            logger.error(
+                                "notification_outbox_enqueue_failed",
+                                conversation_id=conversation_id,
+                                error=type(exc).__name__,
+                            )
                 break
             except SQLAlchemyError as exc:
                 if attempt + 1 == _SAVE_ATTEMPTS:

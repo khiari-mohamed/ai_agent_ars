@@ -6,6 +6,7 @@ interface TicketCardProps {
   card: TicketCardData;
   language: 'fr' | 'tn';
   onSendMessage?: (message: string) => boolean;
+  onTicketAction?: (action: 'confirm' | 'correct') => boolean;
   disabled?: boolean;
   compact?: boolean;
 }
@@ -34,6 +35,7 @@ export default function TicketCard({
   card,
   language,
   onSendMessage,
+  onTicketAction,
   disabled = false,
   compact = false,
 }: TicketCardProps) {
@@ -135,11 +137,15 @@ export default function TicketCard({
         ))}
       </dl>
 
-      {card.status === 'confirming' && onSendMessage && (
+      {card.status === 'confirming' && (onTicketAction || onSendMessage) && (
         <div className="mt-3 flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => onSendMessage(isFrench ? 'Oui, c’est correct.' : 'Ey, s7i7.')}
+            onClick={() =>
+              onTicketAction
+                ? onTicketAction('confirm')
+                : onSendMessage?.(isFrench ? 'Oui, c’est correct.' : 'Ey, s7i7.')
+            }
             disabled={disabled}
             className="rounded-lg bg-[#d62121] px-3 py-2 text-xs font-medium text-white hover:bg-[#b51a1a] disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -147,7 +153,11 @@ export default function TicketCard({
           </button>
           <button
             type="button"
-            onClick={() => onSendMessage(isFrench ? 'Je souhaite corriger une information.' : 'Nheb nsalla7 ma3louma.')}
+            onClick={() =>
+              onTicketAction
+                ? onTicketAction('correct')
+                : onSendMessage?.(isFrench ? 'Je souhaite corriger une information.' : 'Nheb nsalla7 ma3louma.')
+            }
             disabled={disabled}
             className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
           >

@@ -1,8 +1,15 @@
 # ARS deployment bundle
 
-This is a deployment draft for the dedicated host. ARS confirmed CUCM signaling
+This is a deployment package for the dedicated host. ARS confirmed CUCM signaling
 addresses `22.34.60.1` and `22.34.60.2`, and CUBE media source `22.34.60.253`.
 Confirm called-number formats and the authorized test slot before live calls.
+
+The confirmed target host is Ubuntu 24.04 LTS at `10.34.60.200/24`, with
+8 vCPU, 24 GB RAM and no GPU. Production Compose therefore uses CPU Whisper
+and CPU BGE-M3. The SIP trunk is TCP 5060 with G.711 A-law, DTMF RFC 4733,
+Delayed Offer and MTP off. The dialed number to configure is `36200201`.
+Internet access is limited to HTTPS 443 for package installation and
+`api.elevenlabs.io` and `api.anthropic.com` at runtime.
 
 ## Important configuration decisions
 
@@ -27,9 +34,11 @@ Confirm called-number formats and the authorized test slot before live calls.
   model files rather than preserve Hugging Face's Windows cache links.
 - Production settings require non-example `APP_SECRET_KEY` and `JWT_SECRET_KEY`
   values of at least 32 characters. Keep deploy/.env out of archives and Git.
-- Staging and production reject debug mode, wildcard origins, placeholder or
-  missing LLM/DigiHealth/CRM/SMS credentials, and mock integration URLs at
-  startup. Keep `LLM_FALLBACK=none` unless ARS authorizes the secondary provider.
+- Staging and production reject debug mode, wildcard origins and placeholder
+  secrets. Production requires an LLM key for the primary provider, a strong
+  Redis password, and ElevenLabs/telephony credentials when telephony is enabled.
+  DigiHealth is out of scope. Keep `LLM_FALLBACK=none` unless ARS authorizes
+  the secondary provider.
 - Do not copy the development `backend/.env` unchanged to production. Create a
   server-specific `deploy/.env`, rotate credentials as needed, and keep only
   approved production provider keys there.
@@ -112,3 +121,72 @@ remains disabled unless separately authorized.
 
 The deployment image build, target-host startup, Asterisk runtime validation,
 and server transfer must still be completed on the authorized deployment host.
+
+## Server-specific secret and network checks
+
+When installing on `10.34.60.200`, generate and set `REDIS_PASSWORD` separately,
+then set `REDIS_URL` with the same password. Do not reuse the development Redis
+URL. A secret-only rotation example:
+
+```sh
+redis_password="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+python3 - "$redis_password" <<'PY'
+import pathlib
+import sys
+
+password = sys.argv[1]
+path = pathlib.Path(".env")
+lines = path.read_text().splitlines()
+new = {
+    "REDIS_PASSWORD": password,
+    "REDIS_URL": f"redis://:{password}@127.0.0.1:6379/0",
+}
+seen = set()
+out = []
+for line in lines:
+    key = line.split("=", 1)[0].strip() if "=" in line and not line.lstrip().startswith("#") else None
+    if key in new:
+        out.append(f"{key}={new[key]}")
+        seen.add(key)
+    else:
+        out.append(line)
+out += [f"{k}={v}" for k, v in new.items() if k not in seen]
+path.write_text("\n".join(out) + "\n")
+PY
+chmod 600 .env
+unset redis_password
+```
+
+The Asterisk package is configured for:
+
+- TCP 5060 for inbound CUCM signaling
+- CUCM sources `22.34.60.1` and `22.34.60.2`
+- G.711 A-law, RFC 4733 DTMF and no DTMF reinvite
+- CUBE RTP source `22.34.60.253`
+- RTP range `10000-10199/UDP`
+- Dialed number `36200201`
+
+Before nginx starts, verify both certificate files exist and readable:
+
+```sh
+test -s /opt/ars/certs/server.crt
+test -s /opt/ars/certs/server.key
+openssl x509 -in /opt/ars/certs/server.crt -noout -subject -dates
+```
+
+## Scheduled local operations
+
+Configure these on the host after deployment (server operations remain manual):
+
+```sh
+docker compose -f docker-compose.prod.yml run --rm backend \
+  python -m scripts.verify_audit_chain
+
+docker compose -f docker-compose.prod.yml run --rm backend \
+  python -m scripts.purge_retention --dry-run
+```
+
+Do not enable destructive purge until an ARS retention period is approved.
+The purge command anonymises expired conversation/ticket PII and removes
+attachments belonging only to those expired conversations. Migration and
+database backups must remain under the DSI backup policy.

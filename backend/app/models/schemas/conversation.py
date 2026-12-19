@@ -90,8 +90,9 @@ class ConversationListResponse(BaseModel):
 
 # WebSocket event schemas
 class WSIncomingMessage(BaseModel):
-    type: Literal["message", "close"]
+    type: Literal["message", "close", "ticket_action"]
     content: str = ""
+    action: Literal["confirm", "correct", "unclear"] | None = None
 
     @field_validator("content")
     @classmethod

@@ -39,6 +39,10 @@ class TicketSchema(BaseModel):
     language: str | None = None
     email_draft: dict[str, Any] | None = None
     assigned_to: UUID | None = None
+    callback_requested: bool = False
+    callback_status: str | None = None
+    callback_phone: str | None = None
+    urgency: TicketPriority = "MEDIUM"
     created_at: datetime
     updated_at: datetime
 
@@ -49,6 +53,7 @@ class TicketUpdateSchema(BaseModel):
     status: TicketStatus | None = None
     priority: TicketPriority | None = None
     assigned_to: UUID | None = None
+    callback_status: Literal["PENDING", "IN_PROGRESS", "COMPLETED", "CANCELLED"] | None = None
 
 
 class TicketListResponse(BaseModel):

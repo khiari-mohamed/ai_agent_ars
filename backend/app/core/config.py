@@ -68,6 +68,7 @@ class Settings(BaseSettings):
 
     # ── Redis ────────────────────────────────────────────────────────────────
     REDIS_URL: str = "redis://localhost:6379/0"
+    REDIS_PASSWORD: str = ""
     REDIS_SESSION_TTL_SECONDS: int = 1800
     REDIS_CACHE_TTL_SECONDS: int = 300
     UPLOAD_DIR: str = "var/uploads"
@@ -75,7 +76,7 @@ class Settings(BaseSettings):
     UPLOAD_MAX_FILES_PER_CONVERSATION: int = Field(default=5, ge=1, le=20)
     UPLOAD_QUOTA_BYTES: int = Field(default=5_000_000_000, ge=1_000_000, le=100_000_000_000)
     UPLOAD_RETENTION_DAYS: int = Field(default=30, ge=1, le=365)
-    ANONYMOUS_DAILY_TURN_LIMIT: int = Field(default=200, ge=10, le=10_000)
+    ANONYMOUS_DAILY_TURN_LIMIT: int = Field(default=5000, ge=10, le=10_000)
 
     # ── JWT ──────────────────────────────────────────────────────────────────
     JWT_SECRET_KEY: str
@@ -138,7 +139,7 @@ class Settings(BaseSettings):
     VOICE_IDLE_TIMEOUT_SECONDS: int = Field(default=120, ge=10, le=900)
     VOICE_MAX_TURNS_PER_MINUTE: int = Field(default=12, ge=1, le=120)
     VOICE_TTS_CONCURRENCY: int = Field(default=3, ge=1, le=8)
-    WS_MAX_CONNECTIONS_PER_MINUTE: int = Field(default=30, ge=1, le=600)
+    WS_MAX_CONNECTIONS_PER_MINUTE: int = Field(default=120, ge=1, le=600)
     GLOBAL_MAX_CONCURRENT_CONVERSATIONS: int = Field(default=20, ge=1, le=500)
     CHAT_IDLE_TIMEOUT_SECONDS: int = Field(default=1800, ge=30, le=86400)
     TURN_DEADLINE_SECONDS: float = Field(default=25.0, gt=0, le=120)
@@ -259,7 +260,6 @@ class Settings(BaseSettings):
                     f"{name} doit faire au moins {_SECRET_MIN_LENGTH} caractères "
                     "et ne pas être une valeur d'exemple hors développement"
                 )
-
         required = [
             f"LLM key for {self.LLM_PRIMARY}",
         ]
@@ -274,6 +274,13 @@ class Settings(BaseSettings):
             for name in required
             if not values[name] or "CHANGE_ME" in values[name].upper()
         ]
+        if (
+            "127.0.0.1" in self.REDIS_URL or "localhost" in self.REDIS_URL
+        ) and (
+            not self.REDIS_PASSWORD
+            or "CHANGE_ME" in self.REDIS_PASSWORD.upper()
+        ):
+            missing.append("REDIS_PASSWORD")
         if self.LLM_FALLBACK != "none" and self.LLM_FALLBACK == self.LLM_PRIMARY:
             missing.append("LLM_FALLBACK (must differ from LLM_PRIMARY)")
         if self.TELEPHONY_ENABLED and not self.TELEPHONY_META_KEY:

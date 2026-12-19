@@ -19,7 +19,7 @@ async def test_websocket_origin_must_match_allowlist(monkeypatch: pytest.MonkeyP
     )
     monkeypatch.setattr(
         "app.routers.chat_session.acquire_conversation_slot",
-        AsyncMock(return_value=True),
+        AsyncMock(return_value=("slot-1", True)),
     )
     accept = AsyncMock()
     close = AsyncMock()
@@ -56,7 +56,7 @@ async def test_websocket_without_origin_is_allowed_for_non_browser_clients(
     )
     monkeypatch.setattr(
         "app.routers.chat_session.acquire_conversation_slot",
-        AsyncMock(return_value=True),
+        AsyncMock(return_value=("slot-1", True)),
     )
     accept = AsyncMock()
     websocket = SimpleNamespace(
