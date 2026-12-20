@@ -53,6 +53,25 @@ async def _stale_conversation_sweeper() -> None:
             logger.error("stale_conversation_sweep_failed", error=str(exc))
 
 
+async def _notification_worker() -> None:
+    import asyncio
+
+    from app.services.notification_outbox import process_pending_notifications
+
+    while True:
+        await asyncio.sleep(15)
+        try:
+            sent, failed = await process_pending_notifications(limit=20)
+            if sent or failed:
+                logger.info(
+                    "notification_outbox_cycle",
+                    sent=sent,
+                    failed=failed,
+                )
+        except Exception as exc:
+            logger.error("notification_worker_failed", error=str(exc))
+
+
 # ── Lifespan ──────────────────────────────────────────────────────────────────
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
@@ -110,15 +129,20 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     import asyncio
 
     sweeper_task: asyncio.Task[None] | None = None
+    notification_task: asyncio.Task[None] | None = None
     try:
         app.state.telephony = await start_telephony()
         sweeper_task = asyncio.create_task(_stale_conversation_sweeper())
+        notification_task = asyncio.create_task(_notification_worker())
         yield
     finally:
         try:
             if sweeper_task is not None:
                 sweeper_task.cancel()
                 await asyncio.gather(sweeper_task, return_exceptions=True)
+            if notification_task is not None:
+                notification_task.cancel()
+                await asyncio.gather(notification_task, return_exceptions=True)
             await drain_background(timeout=10.0)
             await stop_telephony(getattr(app.state, "telephony", None))
         finally:

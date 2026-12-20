@@ -85,11 +85,21 @@ async def websocket_chat(websocket: WebSocket) -> None:
                 finished = True
                 break
             if msg.type == "ticket_action":
+                if not await allow_anonymous_turn(session.ip_address):
+                    await session.send(
+                        "error",
+                        {
+                            "code": "RATE_LIMIT_EXCEEDED",
+                            "message": "Quota quotidien atteint",
+                        },
+                    )
+                    await session.send("conversation_closed", {"reason": "RATE_LIMIT"})
+                    finished = True
+                    break
                 result = await orch.ticket_action(msg.action or "unclear")
                 await session.persist_turn(None, result)
                 await session.send_reply(result)
-                if result["ticket_id"] or result["should_escalate"]:
-                    continue
+                continue
 
             await session.send("typing", {"isTyping": True})
             try:

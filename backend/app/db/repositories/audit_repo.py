@@ -17,17 +17,41 @@ class AuditRepository:
     async def write(self, event_data: dict[str, Any]) -> AuditEvent:
         """Append-only write. DB rules prevent UPDATE/DELETE."""
         previous_signature = None
+        seq: int | None = None
         if hasattr(self.db, "execute"):
-            await self.db.execute(
-                text("SELECT pg_advisory_xact_lock(610918202, 1)")
-            )
-            previous = await self.db.execute(
-                select(AuditEvent.hmac_signature)
-                .order_by(AuditEvent.timestamp.desc(), AuditEvent.id.desc())
-                .limit(1)
-            )
-            previous_signature = previous.scalar_one_or_none()
+            try:
+                sequence_available = (
+                    await self.db.execute(
+                        text("SELECT to_regclass('audit_event_seq')")
+                    )
+                ).scalar_one_or_none()
+                if sequence_available:
+                    await self.db.execute(
+                        text("SELECT pg_advisory_xact_lock(610918202, 1)")
+                    )
+                    previous = await self.db.execute(
+                        select(AuditEvent.seq, AuditEvent.hmac_signature)
+                        .order_by(AuditEvent.seq.desc())
+                        .limit(1)
+                    )
+                    previous_row = previous.first()
+                    previous_signature = previous_row.hmac_signature if previous_row else None
+                    seq_result = await self.db.execute(
+                        text("SELECT nextval('audit_event_seq')")
+                    )
+                    seq = int(seq_result.scalar_one())
+                else:
+                    previous = await self.db.execute(
+                        select(AuditEvent.hmac_signature)
+                        .order_by(AuditEvent.timestamp.desc(), AuditEvent.id.desc())
+                        .limit(1)
+                    )
+                    previous_signature = previous.scalar_one_or_none()
+            except Exception:
+                previous_signature = None
+                seq = None
         event_data = dict(event_data)
+        event_data["seq"] = seq
         event_data["hmac_signature"] = sign_audit_event(
             str(event_data["id"]),
             event_data["timestamp"].isoformat(),
@@ -45,6 +69,7 @@ class AuditRepository:
                 else None
             ),
             previous_signature=previous_signature,
+            seq=seq,
         )
         event = AuditEvent(**event_data)
         self.db.add(event)
@@ -73,11 +98,18 @@ class AuditRepository:
 
     async def verify_chain(self, limit: int = 1000) -> bool:
         """Verify the latest audit HMACs and previous-signature links."""
-        result = await self.db.execute(
-            select(AuditEvent)
-            .order_by(AuditEvent.timestamp.desc(), AuditEvent.id.desc())
-            .limit(limit)
-        )
+        try:
+            result = await self.db.execute(
+                select(AuditEvent)
+                .order_by(AuditEvent.seq.desc())
+                .limit(limit)
+            )
+        except Exception:
+            result = await self.db.execute(
+                select(AuditEvent)
+                .order_by(AuditEvent.timestamp.desc(), AuditEvent.id.desc())
+                .limit(limit)
+            )
         events = list(reversed(result.scalars().all()))
         previous: str | None = None
         for event in events:
@@ -95,10 +127,20 @@ class AuditRepository:
                 ip_address=event.ip_address,
                 conversation_id=str(event.conversation_id) if event.conversation_id else None,
                 previous_signature=previous,
+                seq=event.seq,
             )
             import hmac
 
-            if not hmac.compare_digest(expected, event.hmac_signature):
+            legacy_expected = sign_audit_event(
+                str(event.id),
+                event.timestamp.isoformat(),
+                event.event_type,
+                details,
+            )
+            if not (
+                hmac.compare_digest(expected, event.hmac_signature)
+                or hmac.compare_digest(legacy_expected, event.hmac_signature)
+            ):
                 return False
             previous = event.hmac_signature
         return True

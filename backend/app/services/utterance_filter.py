@@ -54,8 +54,8 @@ def detect_urgency(text: str) -> bool:
     """Detect unmistakable urgent or sensitive escalation language."""
     normalized = normalize_for_search(text)
     urgent = (
-        r"\b(?:urgence|urgent|danger|grave|douleur\s+forte|immediat|maintenant)\b"
-        r"|\b(?:nheb\s+mosaaada|sos|en\s+danger|risque)\b"
+        r"\b(?:urgence\s+medicale|urgent|danger\s+immediat|douleur\s+forte|immédiat)\b"
+        r"|\b(?:sos|en\s+danger|mettre\s+ma\s+sante\s+en\s+danger)\b"
     )
     return re.search(urgent, normalized, re.IGNORECASE) is not None
 
@@ -65,6 +65,11 @@ def matches_human_request(text: str) -> bool:
     'personne' must NOT trigger it ('personne ne m'a répondu', 'agent IA')."""
     normalized = normalize_for_search(text)
     if re.search(
+        r"\b(?:personne|charge)\s+(?:a|à)\s+charge\b",
+        normalized,
+    ):
+        return False
+    if re.search(
         r"\b(?:le|la|mon|ma)\s+(?:conseiller|agent|responsable)\b.{0,30}"
         r"\b(?:a\s+dit|m(?:'|e)?\s+a\s+dit|de\s+ma\s+banque|de\s+la\s+banque)\b",
         normalized,
@@ -73,6 +78,18 @@ def matches_human_request(text: str) -> bool:
     if _HUMAN_REQUEST.search(normalized) is not None:
         return True
     explicit_patterns = (
+        r"\b(?:transfer(?:e|ez|er)|transferez|transferer)[- ]?moi\s+(?:a|à)\s+(?:un\s+)?(?:agent|conseiller)\b",
+        r"\bj(?:'|e)?\s*(?:ai\s+)?besoin\s+d(?:'|u|un)\s+(?:un\s+)?conseiller\b",
+        r"\bj\s+ai\s+besoin\s+d\s+un\s+conseiller\b",
+        r"\bj\s+ai\s+besoin\s+d\s+conseiller\b",
+        r"\bmettez[- ]moi\s+en\s+relation\s+avec\s+(?:un\s+)?conseiller\b",
+        r"\bje\s+veux\s+parler\s+(?:au|avec\s+le)\s+responsable\b",
+        r"\btransf(?:e|é)rez[- ]moi\s+(?:a|à)\s+(?:un\s+)?(?:agent|conseiller|responsable)\b",
+        r"\bj(?:'|e)?\s*(?:ai\s+)?besoin\s+d(?:'|u|un)\s+(?:un\s+)?conseiller\b",
+        r"\bmettez[- ]moi\s+en\s+relation\s+avec\s+(?:un\s+)?conseiller\b",
+        r"\bje\s+veux\s+parler\s+(?:au|avec\s+le)\s+responsable\b",
+        r"\bnheb\s+conseiller\b",
+        r"\bnheb\s+nkalem\s+wa7ed\s+men\s+ال\s+agents\b",
         r"\bje\s+veux\s+(?:un\s+|une\s+)?(?:conseiller|agent|humain|personne)\b",
         r"\bun\s+humain\s+svp\b",
         r"\bpassez[- ]moi\s+(?:un\s+)?(?:agent|conseiller|responsable)\b",

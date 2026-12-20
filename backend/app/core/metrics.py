@@ -44,6 +44,12 @@ conversation_persistence_failures = Counter(
     registry=REGISTRY,
 )
 
+notification_outbox_depth = Gauge(
+    "ars_notification_outbox_pending",
+    "Pending notification outbox rows",
+    registry=REGISTRY,
+)
+
 # LLM
 llm_request_duration = Histogram(
     "ars_llm_request_duration_seconds",

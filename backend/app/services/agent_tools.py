@@ -29,12 +29,14 @@ def is_affirmative_confirmation(text: str) -> bool:
     ):
         return True
     if re.search(
-        r"\b(?:c'est\s+bon|bien\s+s(?:u|û)r|tout\s+est\s+bon|oui\s+c'est\s+correct)\b",
+        r"\b(?:c'est\s+bon|bien\s+s(?:u|û)r|tout\s+est\s+bon|tout\s+a\s+fait|"
+        r"oui\s+c'est\s+correct|s(?:u|û)rement|pas\s+de\s+souci)\b",
         normalized,
     ):
         return True
     if re.search(
-        r"\b(?:corrig|chang|modif|ajout|rectif|sur|mais|erreur|faux|pas)\w*\b",
+        r"\b(?:corrigez|corriger|changez|changer|modifiez|modifier|ajoutez|ajouter|"
+        r"rectifiez|rectifier|mais|erreur|faux|sur)\b",
         normalized,
     ):
         return False

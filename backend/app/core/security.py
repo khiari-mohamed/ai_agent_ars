@@ -82,6 +82,7 @@ def sign_audit_event(
     ip_address: str | None = None,
     conversation_id: str | None = None,
     previous_signature: str | None = None,
+    seq: int | None = None,
 ) -> str:
     """Generate an HMAC-SHA256 signature covering the audit event fields."""
     if any(
@@ -109,6 +110,7 @@ def sign_audit_event(
             "conversation_id": conversation_id,
             "details": details,
             "previous_signature": previous_signature,
+            "seq": seq,
         }
         message = json.dumps(payload, sort_keys=True, ensure_ascii=False)
     else:

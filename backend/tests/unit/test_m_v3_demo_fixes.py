@@ -1,6 +1,6 @@
 from app.core.privacy import redact_pii
 from app.services.agent_tools import is_affirmative_confirmation
-from app.services.utterance_filter import matches_human_request
+from app.services.utterance_filter import detect_urgency, matches_human_request
 
 
 def test_natural_human_requests_are_detected() -> None:
@@ -45,3 +45,24 @@ def test_redaction_does_not_mangle_ordinary_words() -> None:
     assert redact_pii("abstention") == "abstention"
     assert redact_pii("obstacle") == "obstacle"
     assert redact_pii("98 123 456") == "[TELEPHONE_REDACTE]"
+
+
+def test_personne_a_charge_is_not_human_request() -> None:
+    assert not matches_human_request("je veux une personne a charge sur ma couverture")
+
+
+def test_missing_human_requests_are_detected() -> None:
+    assert matches_human_request("transférez-moi à un agent")
+    assert matches_human_request("j'ai besoin d'un conseiller")
+    assert matches_human_request("mettez-moi en relation avec un conseiller")
+    assert matches_human_request("je veux parler au responsable")
+    assert matches_human_request("nheb conseiller")
+
+
+def test_urgency_only_matches_specific_phrases() -> None:
+    assert detect_urgency("urgence médicale")
+    assert detect_urgency("je suis en danger")
+    assert not detect_urgency("je veux mon remboursement maintenant")
+    assert not detect_urgency("quel est le délai maintenant")
+    assert not detect_urgency("il y a un risque de retard")
+    assert not detect_urgency("c'est grave")

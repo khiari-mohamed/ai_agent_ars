@@ -310,9 +310,6 @@ class Orchestrator:
         ]
         if detect_urgency(text):
             session["urgency"] = "URGENT"
-            ticket_draft = dict(session.get("ticket_draft") or {})
-            ticket_draft["urgency"] = "URGENT"
-            session["ticket_draft"] = ticket_draft or None
         session["user_turns"] += 1
         mark_ticket_confirmation(session, text)
         session["state"] = ConvState.ACTIVE.value
@@ -756,6 +753,9 @@ class Orchestrator:
     async def _flush_ticket_draft(self, snapshot: dict[str, Any]) -> None:
         draft = snapshot.get("ticket_draft")
         if not draft or snapshot.get("ticket_id"):
+            return
+        if set(draft.keys()).issubset({"urgency"}):
+            logger.info("ticket_draft_flush_skipped_urgency_only")
             return
         try:
             draft_to_save = dict(draft)
