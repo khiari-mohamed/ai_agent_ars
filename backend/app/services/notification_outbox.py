@@ -39,11 +39,15 @@ async def enqueue_notification(
         return item.id
 
 
-async def list_pending(limit: int = 100) -> list[NotificationOutbox]:
+async def list_pending(
+    limit: int = 100, kinds: tuple[str, ...] | None = None
+) -> list[NotificationOutbox]:
     async with AsyncSessionLocal() as db:
+        conditions = [NotificationOutbox.kind.in_(kinds)] if kinds else []
         result = await db.execute(
             select(NotificationOutbox)
             .where(
+                *conditions,
                 NotificationOutbox.status == "PENDING",
                 (
                     NotificationOutbox.next_attempt_at.is_(None)
@@ -122,24 +126,35 @@ async def build_crm_payload(item: NotificationOutbox) -> dict[str, Any]:
 
 
 async def process_pending_notifications(limit: int = 20) -> tuple[int, int]:
-    """Dispatch PENDING rows once; external clients remain configured explicitly."""
-    from app.integrations.crm.client import CRMMockClient, get_crm_client
-    from app.integrations.sms.client import SMSMockClient, get_sms_client
+    """Dispatch PENDING rows once.
 
-    crm = get_crm_client()
-    sms = get_sms_client()
+    Only kinds whose provider is configured are loaded; events for an unconfigured
+    provider stay PENDING (held) instead of failing and burning retries, and are sent
+    as soon as credentials exist.
+    """
+    from app.integrations.crm import client as crm_module
+    from app.integrations.sms import client as sms_module
+
+    crm_enabled = crm_module.crm_is_configured()
+    sms_enabled = sms_module.sms_is_configured()
+    kinds: list[str] = []
+    if crm_enabled:
+        kinds.append("CRM_TICKET")
+    if sms_enabled:
+        kinds.extend(("SMS_TICKET_REFERENCE", "SMS_CALLBACK"))
+    if not kinds:
+        return 0, 0
+
+    crm = crm_module.get_crm_client() if crm_enabled else None
+    sms = sms_module.get_sms_client() if sms_enabled else None
     sent = 0
     failed = 0
-    items = await list_pending(limit=limit)
+    items = await list_pending(limit=limit, kinds=tuple(kinds))
     for item in items:
         try:
-            if item.kind == "CRM_TICKET":
-                if isinstance(crm, CRMMockClient):
-                    raise RuntimeError("CRM real integration not configured")
+            if item.kind == "CRM_TICKET" and crm is not None:
                 await crm.create_ticket(await build_crm_payload(item))
-            elif item.kind == "SMS_TICKET_REFERENCE":
-                if isinstance(sms, SMSMockClient):
-                    raise RuntimeError("SMS real integration not configured")
+            elif item.kind == "SMS_TICKET_REFERENCE" and sms is not None:
                 await sms.send_notification(
                     str(item.payload["phone"]),
                     (
@@ -147,9 +162,7 @@ async def process_pending_notifications(limit: int = 20) -> tuple[int, int]:
                         f"{item.payload['reference']} a ete enregistrée."
                     ),
                 )
-            elif item.kind == "SMS_CALLBACK":
-                if isinstance(sms, SMSMockClient):
-                    raise RuntimeError("SMS real integration not configured")
+            elif item.kind == "SMS_CALLBACK" and sms is not None:
                 await sms.send_notification(
                     str(item.payload["phone"]),
                     str(item.payload.get("message", "ARS Tunisie vous rappellera.")),

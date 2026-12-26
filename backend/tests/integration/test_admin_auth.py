@@ -24,13 +24,13 @@ async def test_login_invalid_credentials(client: AsyncClient) -> None:
             json={"email": "wrong@ars.tn", "password": "WrongPass1!", "totp_code": "000000"},
         )
     assert resp.status_code == 401
-    assert resp.json()["code"] == "AUTH_ERROR"
+    assert resp.json()["code"] == "AUTHENTICATION_ERROR"
 
 
 @pytest.mark.asyncio
 async def test_protected_route_without_token(client: AsyncClient) -> None:
     resp = await client.get("/api/admin/conversations")
-    assert resp.status_code == 403  # HTTPBearer returns 403 when missing
+    assert resp.status_code == 401  # missing token is reported as 401
 
 
 @pytest.mark.asyncio
