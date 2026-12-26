@@ -56,7 +56,24 @@ async def _stale_conversation_sweeper() -> None:
 async def _notification_worker() -> None:
     import asyncio
 
+    from app.integrations.crm.client import crm_is_configured
+    from app.integrations.sms.client import sms_is_configured
     from app.services.notification_outbox import process_pending_notifications
+
+    disabled_providers = [
+        name
+        for name, configured in (
+            ("crm", crm_is_configured()),
+            ("sms", sms_is_configured()),
+        )
+        if not configured
+    ]
+    if disabled_providers:
+        logger.info(
+            "notification_providers_disabled",
+            providers=disabled_providers,
+            pending_events="held",
+        )
 
     while True:
         await asyncio.sleep(15)

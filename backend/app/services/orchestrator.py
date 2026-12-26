@@ -759,6 +759,8 @@ class Orchestrator:
             return
         try:
             draft_to_save = dict(draft)
+            if snapshot.get("urgency") == "URGENT":
+                draft_to_save["urgency"] = "URGENT"
             if self.caller_phone and not draft_to_save.get("telephone"):
                 draft_to_save["telephone"] = self.caller_phone
             if self.channel == "VOIP":

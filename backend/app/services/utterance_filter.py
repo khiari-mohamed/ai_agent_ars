@@ -50,25 +50,70 @@ def classify_utterance(text: str) -> UtteranceKind:
     return UtteranceKind.CONTENT
 
 
+_APOSTROPHES = str.maketrans({"\u2019": "'", "\u2018": "'", "`": "'", "\u00b4": "'"})
+
+_URGENCY_NEGATED = re.compile(
+    r"\b(?:pas|sans|aucune|aucun|non|plus)\s+(?:d\s+|de\s+)?urgen(?:ce|t)\b"
+    r"|\b(?:soins|frais|service|services|cas|hospitalisation|couverture|"
+    r"remboursement|prise\s+en\s+charge)\s+d\s+urgence\b"
+)
+_URGENCY = re.compile(
+    r"\b(?:urgence\s+medicale|urgence|urgent|danger\s+immediat|douleur\s+forte|immediat)\b"
+    r"|\b(?:sos|en\s+danger|mettre\s+ma\s+sante\s+en\s+danger)\b"
+)
+_URGENCY_AR = re.compile(r"مستعجل|عاجل|طارئ")
+
+
 def detect_urgency(text: str) -> bool:
-    """Detect unmistakable urgent or sensitive escalation language."""
-    normalized = normalize_for_search(text)
-    urgent = (
-        r"\b(?:urgence\s+medicale|urgent|danger\s+immediat|douleur\s+forte|immédiat)\b"
-        r"|\b(?:sos|en\s+danger|mettre\s+ma\s+sante\s+en\s+danger)\b"
-    )
-    return re.search(urgent, normalized, re.IGNORECASE) is not None
+    """Detect unmistakable urgent or sensitive language.
+
+    Deliberately narrow: 'maintenant', 'risque', 'grave' are everyday words and are
+    not urgency. 'urgence' counts unless negated ('pas d'urgence') or part of a
+    coverage topic ('soins d'urgence', 'frais d'urgence').
+    """
+    normalized = normalize_for_search(text.translate(_APOSTROPHES))
+    cleaned = _URGENCY_NEGATED.sub(" ", normalized)
+    return _URGENCY.search(cleaned) is not None or _URGENCY_AR.search(text) is not None
+
+
+_DEPENDANT_RAW = re.compile(
+    r"\bpersonnes?\s+[aà]\s+charge\b|\bayants?\s+droit\b", re.IGNORECASE
+)
+_DEPENDANT = re.compile(
+    r"\b(?:personnes?|ayants?\s+droit)\s+(?:a|à)\s+charge\b"
+    r"|\bpersonnes?\s+a\s+charge\b"
+)
+
+# Extra phrase-level patterns (applied to the accent-stripped, apostrophe-free text).
+_NOUN = (
+    r"(?:conseiller|conseillere|agent|humain|responsable|superviseur|"
+    r"operateur|operatrice|standardiste)"
+)
+_EXTRA_FR = (
+    rf"\b(?:je\s+)?(?:veux|voudrais|souhaite|souhaiterais|aimerais|desire)\s+"
+    rf"(?:parler\s+(?:a|avec|au)\s+)?(?:un|une|le|la)?\s*(?:vrai(?:e)?\s+)?{_NOUN}\b",
+    rf"\b(?:parler|parle|contacter|joindre|appeler)\s+(?:a|avec|au)\s+(?:un|une|le|la)?\s*"
+    rf"(?:vrai(?:e)?\s+)?(?:{_NOUN}|personne|quelqu\s?un)\b",
+    r"\b(?:peux|puis|pourrais|pourriez|pouvez)\b.{0,20}\bparler\b.{0,15}\bquelqu\s?un\b",
+    rf"\b(?:passez|passer|passe|transferez|transferer|transfere|mettez|mettre)[\s-]*(?:moi|me)\b"
+    rf".{{0,25}}\b(?:{_NOUN}|quelqu\s?un)\b",
+    rf"\bme\s+(?:passer|transferer|mettre\s+en\s+relation)\b.{{0,25}}\b(?:{_NOUN}|quelqu\s?un)\b",
+    rf"\bbesoin\s+d\s*(?:un|une|e)?\s*{_NOUN}\b",
+    r"\b(?:un\s+)?(?:humain|conseiller|conseillere|operateur|operatrice)\s+"
+    r"(?:svp|s\s+il\s+vous\s+plait|please)\b",
+    r"\b(?:nheb|n7eb|nhebb)\s+(?:n7ki|nahki|nehki|nkalem|nkallem)\s+(?:m3a|ma3a|maa)\s+"
+    r"(?:insen|ensen|mawthaf|moudhef|responsable|conseiller|agent|wahed|wa7ed)\b",
+)
 
 
 def matches_human_request(text: str) -> bool:
     """Explicit request for a human. Phrase-level on purpose: a bare 'agent' or
     'personne' must NOT trigger it ('personne ne m'a répondu', 'agent IA')."""
+    text = _DEPENDANT_RAW.sub(" ", text.translate(_APOSTROPHES))
     normalized = normalize_for_search(text)
-    if re.search(
-        r"\b(?:personne|charge)\s+(?:a|à)\s+charge\b",
-        normalized,
-    ):
-        return False
+    # "personne à charge" (dependant) is insurance vocabulary, not a request for a
+    # person. Remove the phrase and keep evaluating the rest of the sentence.
+    normalized = _DEPENDANT.sub(" ", normalized)
     if re.search(
         r"\b(?:le|la|mon|ma)\s+(?:conseiller|agent|responsable)\b.{0,30}"
         r"\b(?:a\s+dit|m(?:'|e)?\s+a\s+dit|de\s+ma\s+banque|de\s+la\s+banque)\b",
@@ -77,17 +122,17 @@ def matches_human_request(text: str) -> bool:
         return False
     if _HUMAN_REQUEST.search(normalized) is not None:
         return True
+    if any(re.search(pattern, normalized) is not None for pattern in _EXTRA_FR):
+        return True
     explicit_patterns = (
-        r"\b(?:transfer(?:e|ez|er)|transferez|transferer)[- ]?moi\s+(?:a|à)\s+(?:un\s+)?(?:agent|conseiller)\b",
+        r"\b(?:transfer(?:e|ez|er)|transferez|transferer)[- ]?moi\s+(?:a|à)\s+(?:un\s+)?"
+        r"(?:agent|conseiller)\b",
         r"\bj(?:'|e)?\s*(?:ai\s+)?besoin\s+d(?:'|u|un)\s+(?:un\s+)?conseiller\b",
         r"\bj\s+ai\s+besoin\s+d\s+un\s+conseiller\b",
         r"\bj\s+ai\s+besoin\s+d\s+conseiller\b",
         r"\bmettez[- ]moi\s+en\s+relation\s+avec\s+(?:un\s+)?conseiller\b",
         r"\bje\s+veux\s+parler\s+(?:au|avec\s+le)\s+responsable\b",
         r"\btransf(?:e|é)rez[- ]moi\s+(?:a|à)\s+(?:un\s+)?(?:agent|conseiller|responsable)\b",
-        r"\bj(?:'|e)?\s*(?:ai\s+)?besoin\s+d(?:'|u|un)\s+(?:un\s+)?conseiller\b",
-        r"\bmettez[- ]moi\s+en\s+relation\s+avec\s+(?:un\s+)?conseiller\b",
-        r"\bje\s+veux\s+parler\s+(?:au|avec\s+le)\s+responsable\b",
         r"\bnheb\s+conseiller\b",
         r"\bnheb\s+nkalem\s+wa7ed\s+men\s+ال\s+agents\b",
         r"\bje\s+veux\s+(?:un\s+|une\s+)?(?:conseiller|agent|humain|personne)\b",
@@ -129,8 +174,8 @@ def matches_human_request(text: str) -> bool:
         return True
     darija_subject = re.search(
         r"\b(nheb|n7eb|nhebb)\b.{0,20}"
-        r"\b(nkalem|nkallem|nahki|nehki)\b.{0,20}"
-        r"\b(wahed|wahad|personne|conseiller|agent|direction)\b",
+        r"\b(nkalem|nkallem|nahki|nehki|n7ki|nahky)\b.{0,20}"
+        r"\b(wahed|wahad|wa7ed|wa7ad|w7ed|wahdi|personne|conseiller|agent|direction|insen|ensen|mawthaf|moudhef)\b",
         normalized,
     )
     if darija_subject:

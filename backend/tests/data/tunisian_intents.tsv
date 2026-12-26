@@ -1,0 +1,228 @@
+# kind<TAB>text. Corpus for escalation / confirmation / urgency rules.
+# kinds: human no_human confirm no_confirm urgent no_urgent
+# NEEDS REVIEW by a native Tunisian speaker before being treated as ground truth.
+human	je veux parler à un conseiller
+human	je veux un conseiller
+human	je voudrais un agent
+human	passez-moi un conseiller
+human	passez moi un responsable
+human	passez-moi un agent s'il vous plaît
+human	transférez-moi à un agent
+human	transférez moi à un conseiller
+human	j'ai besoin d'un conseiller
+human	j’ai besoin d’un conseiller
+human	mettez-moi en relation avec un conseiller
+human	je veux parler au responsable
+human	je souhaite parler à un agent
+human	pouvez-vous me passer un conseiller
+human	vous pouvez me passer quelqu'un
+human	est-ce que je peux parler à quelqu'un
+human	puis-je parler à un conseiller
+human	je voudrais parler à quelqu'un
+human	je voudrais parler à quelqu’un
+human	parlez-moi à une vraie personne
+human	un humain svp
+human	conseiller svp
+human	je préfère parler à un humain
+human	je veux contacter un agent
+human	je veux joindre un conseiller
+human	get me a human
+human	speak to a person
+human	talk to a person please
+human	nheb nkalem wa7ed men ال agents
+human	nheb nkalem wahed
+human	nheb nkalem m3a conseiller
+human	nheb nahki m3a conseiller
+human	nheb n7ki m3a insen
+human	nheb conseiller
+human	nheb ntelephoni l direction
+human	bech nkalem wahed men l agents
+human	نحب نحكي مع موظف
+human	نحب نحكي مع انسان
+human	ممكن نحكي مع شخص
+human	نحب نتكلم مع مسؤول
+human	نحب نحكي مع مستشار
+human	je veux parler à un conseiller, j'ai une personne à charge
+human	bonjour, je voudrais parler à un conseiller svp
+human	svp passez-moi un agent
+no_human	je veux une personne à charge
+no_human	je veux ajouter une personne à charge
+no_human	je veux une personne a charge sur ma couverture
+no_human	ma personne à charge est mon fils
+no_human	j'ai une personne a charge
+no_human	combien de personnes à charge puis-je déclarer
+no_human	le responsable de ma société a déposé le dossier
+no_human	je travaille chez STEG, mon responsable RH m'a dit de déposer
+no_human	personne ne m'a répondu
+no_human	personne n'a répondu à mon mail
+no_human	mon agent d'assurance m'a dit de vous contacter
+no_human	le conseiller de ma banque m'a dit merci
+no_human	l'agent de santé a signé le BS
+no_human	je veux savoir si mon agent d'assurance est remboursé
+no_human	je voudrais parler du remboursement
+no_human	je veux connaître le délai de remboursement
+no_human	bonjour merci
+no_human	passez une bonne journée
+no_human	directeur de ma société
+no_human	ma 3andi hata conseiller, bech nkhallesh bs
+no_human	mon conseiller m'a dit que le dossier est incomplet
+no_human	je veux savoir qui est le responsable du département maladie
+no_human	agent IA
+no_human	je suis un agent de la STEG
+no_human	je veux changer la personne à charge
+no_human	bonjour
+no_human	merci beaucoup
+no_human	je veux déposer une réclamation
+no_human	je veux savoir où en est mon dossier
+no_human	نحب نعرف الوثائق المطلوبة
+confirm	oui
+confirm	ey
+confirm	ey behi
+confirm	behi
+confirm	behi nrmal
+confirm	oui c'est bon
+confirm	c'est bon
+confirm	c’est bon
+confirm	bien sûr
+confirm	tout à fait
+confirm	oui sûrement
+confirm	oui pas de souci
+confirm	d'accord
+confirm	oui c'est correct
+confirm	oui c’est correct
+confirm	oui c'est exact
+confirm	c'est exact
+confirm	c'est correct
+confirm	yes
+confirm	ok parfait
+confirm	parfait
+confirm	validé
+confirm	je confirme
+confirm	tout est bon
+confirm	tout est correct
+confirm	aywa
+confirm	iya
+confirm	ey sa7i7
+confirm	ey ma fama hata ghalta
+confirm	exactement
+confirm	oui c'est sur
+confirm	oui sur
+confirm	نعم
+confirm	اي صحيح
+confirm	باهي نورمال
+confirm	ey behi sa7i7
+confirm	oui merci
+confirm	oui vas-y
+confirm	oui envoyez
+confirm	ok go
+no_confirm	non
+no_confirm	non c'est faux
+no_confirm	non merci
+no_confirm	c'est pas bon
+no_confirm	pas correct
+no_confirm	c'est incorrect
+no_confirm	corrigez le nom sur la fiche
+no_confirm	sur le cin il manque un chiffre
+no_confirm	ajoutez un fichier sur la demande
+no_confirm	je veux changer le bon de soins
+no_confirm	le matricule est mal écrit
+no_confirm	bon, mais change l'objet
+no_confirm	oui mais le nom est faux
+no_confirm	corrige le prénom
+no_confirm	modifie le nom
+no_confirm	nheb nbaddel el ism
+no_confirm	ghalet el matricule
+no_confirm	ghalta fil cin
+no_confirm	il y a une erreur sur le matricule
+no_confirm	le nom est bien écrit mais le cin est faux
+no_confirm	attendez, le nom est faux
+no_confirm	pas tout à fait
+no_confirm	changez la société
+no_confirm	je veux modifier l'objet
+no_confirm	c'est faux
+no_confirm	ma7ach s7i7
+no_confirm	غلط في الاسم
+no_confirm	ما هوش صحيح
+no_confirm	non c'est pas ça
+no_confirm	le numéro est incorrect
+urgent	j'ai une urgence médicale
+urgent	urgence médicale
+urgent	c'est urgent svp
+urgent	c'est très urgent
+urgent	je suis en danger
+urgent	douleur forte depuis hier
+urgent	danger immédiat
+urgent	c'est une urgence
+urgent	j'ai une urgence
+urgent	mon cas est urgent
+urgent	SOS
+urgent	هذا مستعجل
+urgent	حالة عاجلة
+urgent	نحتاج مساعدة طارئة
+no_urgent	je veux mon remboursement maintenant
+no_urgent	quel est le délai maintenant ?
+no_urgent	il y a un risque de retard
+no_urgent	c'est grave
+no_urgent	je voudrais savoir maintenant où en est mon dossier
+no_urgent	pas d'urgence
+no_urgent	ce n'est pas urgent
+no_urgent	sans urgence particulière
+no_urgent	remboursement des soins d'urgence
+no_urgent	frais d'urgence à l'hôpital
+no_urgent	service d'urgence remboursé ?
+no_urgent	combien de temps pour un remboursement
+no_urgent	bonjour
+no_urgent	merci
+no_urgent	je veux déposer une réclamation
+no_urgent	mon dossier est en retard
+no_urgent	les urgences sont-elles couvertes
+no_urgent	les urgences du CHU
+human	je veux parler à un agent maintenant
+human	pouvez-vous me mettre en relation avec un conseiller
+human	je souhaiterais parler à un responsable
+human	passez-moi quelqu'un svp
+human	est-ce possible de parler à un humain
+human	je veux un vrai conseiller pas un robot
+human	nheb nkalem m3a agent
+human	nheb nkalem wa7ed men ال موظفين
+human	نحب نحكي مع مسؤول
+human	je voudrais joindre un conseiller ARS
+no_human	mon responsable m'a demandé de déclarer la personne à charge
+no_human	le conseiller m'a donné ce numéro de bulletin
+no_human	personne ne comprend ce formulaire
+no_human	j'ai appelé hier et personne n'a décroché
+no_human	l'agent de la poste a livré le courrier
+no_human	je veux la liste des documents
+no_human	je veux savoir mon plafond de remboursement
+no_human	combien d'ayants droit puis-je déclarer
+no_human	je suis responsable RH dans ma société
+no_human	la personne à charge est née en 2015
+confirm	oui c'est tout bon
+confirm	oui, c'est ça
+confirm	c'est ça
+confirm	ey tamem
+confirm	ey yezzi envoyez
+confirm	oui nickel
+confirm	oui bon
+confirm	d'accord merci
+confirm	je valide
+confirm	c'est validé
+no_confirm	non il y a une faute dans le prénom
+no_confirm	le téléphone est faux
+no_confirm	ajoutez mon email
+no_confirm	je veux rajouter une information
+no_confirm	non attendez
+no_confirm	pas du tout
+no_confirm	non pas exact
+no_confirm	le nom de la société est mal écrit
+no_confirm	c'est pas le bon matricule
+no_confirm	la date est incorrecte
+urgent	je suis en danger immédiat
+urgent	il s'agit d'une urgence
+urgent	j'ai une douleur forte et un BS à déposer
+urgent	c'est urgent j'ai une opération demain
+no_urgent	je veux mon remboursement tout de suite
+no_urgent	maintenant je veux savoir mon solde
+no_urgent	les cas d'urgence sont couverts ?
+no_urgent	pas d'urgence merci
+no_urgent	je n'ai aucune urgence

@@ -92,6 +92,9 @@ class TicketRepository:
         }
         if finalize:
             update_values["status"] = "NOUVEAU"
+        if columns.get("urgency") == "URGENT":
+            insert_values["priority"] = "HIGH"
+            update_values["priority"] = "HIGH"
 
         statement = (
             pg_insert(Ticket)

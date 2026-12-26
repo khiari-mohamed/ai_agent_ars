@@ -82,10 +82,49 @@ async def mark_notification(
         await db.commit()
 
 
+async def build_crm_payload(item: NotificationOutbox) -> dict[str, Any]:
+    """Full ticket content for the CRM. The enqueue-time payload only carries the
+    reference; the claim itself is read from the stored ticket so nothing is lost."""
+    from app.db.session import AsyncSessionLocal
+    from app.models.db.ticket import Ticket, format_reference
+
+    if item.ticket_id is None:
+        raise RuntimeError("CRM notification without ticket_id")
+    async with AsyncSessionLocal() as db:
+        ticket = await db.get(Ticket, item.ticket_id)
+    if ticket is None:
+        raise RuntimeError("ticket not found for CRM notification")
+    return {
+        "reference": format_reference(ticket.number),
+        "category": ticket.category,
+        "priority": ticket.priority,
+        "urgency": ticket.urgency,
+        "subject": ticket.subject,
+        "description": ticket.description,
+        "channel": ticket.channel,
+        "language": ticket.language,
+        "insured": {
+            "cin": ticket.assure_cin,
+            "full_name": ticket.assure_nom_complet,
+            "phone": ticket.assure_telephone,
+            "company": ticket.societe,
+            "matricule": ticket.matricule,
+            "bs_number": ticket.numero_bs,
+        },
+        "callback": {
+            "requested": ticket.callback_requested,
+            "status": ticket.callback_status,
+            "phone": ticket.callback_phone,
+        },
+        "intake": ticket.intake or {},
+        "created_at": ticket.created_at.isoformat() if ticket.created_at else None,
+    }
+
+
 async def process_pending_notifications(limit: int = 20) -> tuple[int, int]:
     """Dispatch PENDING rows once; external clients remain configured explicitly."""
-    from app.integrations.crm.client import get_crm_client, CRMMockClient
-    from app.integrations.sms.client import get_sms_client, SMSMockClient
+    from app.integrations.crm.client import CRMMockClient, get_crm_client
+    from app.integrations.sms.client import SMSMockClient, get_sms_client
 
     crm = get_crm_client()
     sms = get_sms_client()
@@ -97,7 +136,7 @@ async def process_pending_notifications(limit: int = 20) -> tuple[int, int]:
             if item.kind == "CRM_TICKET":
                 if isinstance(crm, CRMMockClient):
                     raise RuntimeError("CRM real integration not configured")
-                await crm.create_ticket(item.payload)
+                await crm.create_ticket(await build_crm_payload(item))
             elif item.kind == "SMS_TICKET_REFERENCE":
                 if isinstance(sms, SMSMockClient):
                     raise RuntimeError("SMS real integration not configured")

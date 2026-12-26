@@ -16,8 +16,15 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 
+_APOSTROPHE_TABLE = str.maketrans({"\u2019": "'", "\u2018": "'", "`": "'", "\u00b4": "'"})
+_PREPOSITION_SUR = re.compile(
+    r"\bsur\s+(?:le|la|les|l|mon|ma|mes|ton|ta|un|une|ce|cette|ces|cin|bs|"
+    r"matricule|fiche|demande|dossier|formulaire)\b"
+)
+
+
 def is_affirmative_confirmation(text: str) -> bool:
-    normalized = unicodedata.normalize("NFKC", text).casefold()
+    normalized = unicodedata.normalize("NFKC", text.translate(_APOSTROPHE_TABLE)).casefold()
     normalized = "".join(
         char
         for char in unicodedata.normalize("NFD", normalized)
@@ -28,17 +35,19 @@ def is_affirmative_confirmation(text: str) -> bool:
         normalized,
     ):
         return True
+    if re.search(r"\bpas\s+(?:tout\s+a\s+fait|vraiment|exact|correct)\b", normalized):
+        return False
     if re.search(
         r"\b(?:c'est\s+bon|bien\s+s(?:u|û)r|tout\s+est\s+bon|tout\s+a\s+fait|"
-        r"oui\s+c'est\s+correct|s(?:u|û)rement|pas\s+de\s+souci)\b",
+        r"oui\s+c'est\s+correct|c'est\s+(?:ca|exact|correct)|s(?:u|û)rement|pas\s+de\s+souci)\b",
         normalized,
     ):
         return True
     if re.search(
         r"\b(?:corrigez|corriger|changez|changer|modifiez|modifier|ajoutez|ajouter|"
-        r"rectifiez|rectifier|mais|erreur|faux|sur)\b",
+        r"rectifiez|rectifier|mais|erreur|faux)\b",
         normalized,
-    ):
+    ) or _PREPOSITION_SUR.search(normalized):
         return False
     tokens = re.findall(r"[^\W_]+", normalized)
     if not tokens or len(tokens) > _MAX_AFFIRMATION_TOKENS:
@@ -530,6 +539,15 @@ async def _update_ticket_info(
     return output
 
 
+def _with_urgency(info: Mapping[str, Any], session: Mapping[str, Any]) -> dict[str, Any]:
+    """Carry the conversation-level urgency flag into the ticket (it is no longer kept
+    in the draft, so a conversation that only sounded urgent never creates a ticket)."""
+    merged = dict(info)
+    if session.get("urgency") == "URGENT":
+        merged["urgency"] = "URGENT"
+    return merged
+
+
 async def _submit_ticket(ctx: ToolContext) -> dict[str, Any]:
     session = ctx.session
     if session.get("ticket_id"):
@@ -557,7 +575,7 @@ async def _submit_ticket(ctx: ToolContext) -> dict[str, Any]:
     try:
         created = await ctx.intake.save(
             ctx.conversation_id,
-            _with_caller_phone(info, ctx.caller_phone),
+            _with_urgency(_with_caller_phone(info, ctx.caller_phone), session),
             channel=session.get("channel", "CHAT_WEB"),
             language=session.get("language") or "fr",
             finalize=True,

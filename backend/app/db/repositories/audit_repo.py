@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hmac
 import json
 from typing import Any
 
@@ -96,23 +97,56 @@ class AuditRepository:
         result = await self.db.execute(stmt)
         return list(result.scalars().all()), total
 
-    async def verify_chain(self, limit: int = 1000) -> bool:
-        """Verify the latest audit HMACs and previous-signature links."""
-        try:
-            result = await self.db.execute(
-                select(AuditEvent)
+    async def chain_epoch_start(self) -> int:
+        """First `seq` that belongs to the strict, chained format (migration 015).
+
+        Rows before it were signed with older formats (no chain or no seq) and cannot
+        be verified as a chain; they stay readable but are reported as legacy.
+        """
+        available = (
+            await self.db.execute(text("SELECT to_regclass('audit_chain_epoch')"))
+        ).scalar_one_or_none()
+        if not available:
+            return 1
+        value = (
+            await self.db.execute(text("SELECT first_seq FROM audit_chain_epoch WHERE id = 1"))
+        ).scalar_one_or_none()
+        return int(value) if value else 1
+
+    async def verify_chain_report(self, limit: int = 1000) -> dict[str, Any]:
+        """Verify the most recent `limit` chained rows.
+
+        The window is seeded with the signature of the row just before it, so a
+        partial window verifies exactly like the full chain. Returns
+        {valid, checked, first_invalid_seq, legacy_rows}.
+        """
+        epoch_start = await self.chain_epoch_start()
+        max_seq = (
+            await self.db.execute(select(func.max(AuditEvent.seq)))
+        ).scalar_one_or_none()
+        if max_seq is None:
+            return {"valid": True, "checked": 0, "first_invalid_seq": None, "legacy_rows": 0}
+        legacy_rows = int(
+            (
+                await self.db.execute(
+                    select(func.count()).select_from(AuditEvent).where(AuditEvent.seq < epoch_start)
+                )
+            ).scalar_one()
+        )
+        start_seq = max(epoch_start, int(max_seq) - max(limit, 1) + 1)
+        previous: str | None = (
+            await self.db.execute(
+                select(AuditEvent.hmac_signature)
+                .where(AuditEvent.seq < start_seq)
                 .order_by(AuditEvent.seq.desc())
-                .limit(limit)
+                .limit(1)
             )
-        except Exception:
-            result = await self.db.execute(
-                select(AuditEvent)
-                .order_by(AuditEvent.timestamp.desc(), AuditEvent.id.desc())
-                .limit(limit)
-            )
-        events = list(reversed(result.scalars().all()))
-        previous: str | None = None
-        for event in events:
+        ).scalar_one_or_none()
+        result = await self.db.execute(
+            select(AuditEvent).where(AuditEvent.seq >= start_seq).order_by(AuditEvent.seq.asc())
+        )
+        checked = 0
+        for event in result.scalars().all():
             details = json.dumps(event.details or {}, default=str)
             expected = sign_audit_event(
                 str(event.id),
@@ -129,18 +163,23 @@ class AuditRepository:
                 previous_signature=previous,
                 seq=event.seq,
             )
-            import hmac
-
-            legacy_expected = sign_audit_event(
-                str(event.id),
-                event.timestamp.isoformat(),
-                event.event_type,
-                details,
-            )
-            if not (
-                hmac.compare_digest(expected, event.hmac_signature)
-                or hmac.compare_digest(legacy_expected, event.hmac_signature)
-            ):
-                return False
+            # `seq` may have gaps (a rolled-back transaction consumes a value); a deleted or
+            # altered row is detected because the next row signs the previous signature.
+            if not hmac.compare_digest(expected, event.hmac_signature):
+                return {
+                    "valid": False,
+                    "checked": checked,
+                    "first_invalid_seq": int(event.seq) if event.seq is not None else None,
+                    "legacy_rows": legacy_rows,
+                }
             previous = event.hmac_signature
-        return True
+            checked += 1
+        return {
+            "valid": True,
+            "checked": checked,
+            "first_invalid_seq": None,
+            "legacy_rows": legacy_rows,
+        }
+
+    async def verify_chain(self, limit: int = 1000) -> bool:
+        return bool((await self.verify_chain_report(limit))["valid"])
